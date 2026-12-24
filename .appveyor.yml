@@ -1,0 +1,56 @@
+# Desktop UI integration tests only: AppVeyor workers have an interactive desktop, which GitHub's hosted
+# runners lack. Lint, unit tests and packaging run on GitHub Actions (.github/workflows/ci.yml).
+# Enable "Rolling builds" in the project settings so stale pull request builds are cancelled.
+version: 0.1.{build}
+image: Visual Studio 2026
+build: off
+skip_branch_with_pr: true
+skip_tags: true
+
+environment:
+  UV_NO_PROGRESS: "1"
+  # One full-UI job; it covers both apps on UIA2 and UIA3.
+  matrix:
+    - job_name: Python 3.12 desktop integration
+      UV_PYTHON: "3.12"
+
+cache:
+  - "%LOCALAPPDATA%\\uv\\cache -> uv.lock, pyproject.toml"
+
+install:
+  - ps: |
+      irm https://astral.sh/uv/install.ps1 | iex
+      $env:PATH = "$env:USERPROFILE\.local\bin;$env:PATH"
+      uv sync --locked
+      if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      # The test applications live in the wrapper repository; take them from the pinned commit.
+      $pin = Select-String -Path pyproject.toml -Pattern 'git = "([^"]+)", rev = "([^"]+)"'
+      if ($pin) {
+        $url, $rev = $pin.Matches[0].Groups[1].Value, $pin.Matches[0].Groups[2].Value
+      } else {
+        $url, $rev = "https://github.com/amruthvvkp/flaui-uiautomation-wrapper", "master"
+      }
+      git clone --quiet --no-checkout $url "$env:TEMP\wrapper" 2>&1 | Out-Host
+      git -C "$env:TEMP\wrapper" checkout --quiet $rev -- test_applications 2>&1 | Out-Host
+      if (-not (Test-Path "$env:TEMP\wrapper\test_applications")) { exit 1 }
+
+test_script:
+  - ps: |
+      $env:PATH = "$env:USERPROFILE\.local\bin;$env:PATH"
+      $env:FLAUI_MCP_TEST_APPS = "$env:TEMP\wrapper\test_applications"
+      # The worker's desktop is ours alone, so the real mouse and keyboard tests run too.
+      $env:FLAUI_MCP_REAL_INPUT = "1"
+      uv run pytest tests/integration -p no:faulthandler --junit-xml=test-results.xml
+      if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+on_finish:
+  - ps: |
+      if (Test-Path ".\test-results.xml") {
+        $client = New-Object System.Net.WebClient
+        $client.UploadFile("https://ci.appveyor.com/api/testresults/junit/$($env:APPVEYOR_JOB_ID)", (Resolve-Path ".\test-results.xml"))
+      }
+
+artifacts:
+  - path: test-results.xml
+    name: test-results

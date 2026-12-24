@@ -1,0 +1,68 @@
+name: Publish to PyPI
+
+# Builds a tag and uploads it to PyPI with Trusted Publishing (no API token) and PEP 740 attestations.
+# PyPI must list this repository's `publish-pypi.yml`, environment `pypi`, as a trusted publisher.
+# Never call this workflow with `uses:`: the attestations would name the caller and PyPI would reject them.
+#
+# Off until the repository variable ENABLE_PUBLISHING is 'true' (see RELEASING.md).
+# Started by release-beta.yml (workflow_dispatch), by publishing a drafted stable release, or by hand.
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing git tag to build and publish (e.g. v0.1.0)"
+        required: true
+        type: string
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-pypi-${{ inputs.tag || github.event.release.tag_name }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: vars.ENABLE_PUBLISHING == 'true'
+    runs-on: windows-latest
+    env:
+      TAG: ${{ inputs.tag || github.event.release.tag_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+      - uses: astral-sh/setup-uv@v5
+      - name: Refuse an unpublishable dependency
+        run: uv run --no-project --python 3.12 scripts/check_publishable.py
+      - name: Set the version from the tag
+        shell: bash
+        run: uv version --frozen "${TAG#v}"
+      - name: Build and smoke-test
+        run: ./scripts/smoke_install.ps1
+        shell: pwsh
+      - run: uv build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/flaui-mcp/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          attestations: true
+          skip-existing: true

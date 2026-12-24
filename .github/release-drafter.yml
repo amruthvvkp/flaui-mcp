@@ -1,0 +1,43 @@
+---
+name-template: "v$RESOLVED_VERSION"
+tag-template: "v$RESOLVED_VERSION"
+template: |
+  # Changelog
+  $CHANGES
+
+  See details of [all code changes](https://github.com/amruthvvkp/flaui-mcp/compare/$PREVIOUS_TAG...v$RESOLVED_VERSION) since previous release
+
+  ---
+
+  - 📦 **PyPI:** https://pypi.org/project/flaui-mcp/$RESOLVED_VERSION/
+  - 🧪 Pre-releases are opt-in: `uvx flaui-mcp==$RESOLVED_VERSION`
+
+categories:
+  - title: Exciting New Features 🎉
+    labels: [enhancement, feature]
+  - title: Breaking Changes 🛠
+    labels: [breaking-change, breaking]
+  - title: Bug Fixes 🐛
+    labels: [bug, fix]
+  - title: Documentation Changes 📚
+    labels: [documentation, docs]
+  - title: Dependency Updates 📦
+    labels: [dependency-update]
+  - title: CI/CD Changes 🚀
+    labels: [ci-cd]
+  - title: Tests 🧪
+    labels: [tests]
+  - title: Other Changes
+    labels: ["*"]
+
+change-template: "- $TITLE @$AUTHOR (#$NUMBER)"
+change-title-escapes: '\<*_&'
+
+version-resolver:
+  major:
+    labels: ["major"]
+  minor:
+    labels: ["minor"]
+  patch:
+    labels: ["patch"]
+  default: minor

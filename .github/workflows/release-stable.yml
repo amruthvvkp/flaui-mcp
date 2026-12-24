@@ -1,0 +1,52 @@
+name: Draft stable release
+
+# Manually drafts a stable GitHub release. Nothing reaches PyPI until a person publishes the draft,
+# which creates the tag and starts publish-pypi.yml.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Stable version to draft (no leading v), e.g. 0.1.0"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  pull-requests: read
+
+concurrency:
+  group: release-stable
+  cancel-in-progress: false
+
+jobs:
+  draft-stable:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require main and a stable version
+        id: ver
+        env:
+          INPUT: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF" != "refs/heads/main" ]]; then
+            echo "::error::Draft stable releases from main." >&2
+            exit 1
+          fi
+          VERSION="${INPUT#v}"
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::'$VERSION' is not X.Y.Z." >&2
+            exit 1
+          fi
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag=v${VERSION}" >> "$GITHUB_OUTPUT"
+      - uses: release-drafter/release-drafter@v6
+        with:
+          config-name: release-drafter.yml
+          version: ${{ steps.ver.outputs.version }}
+          tag: ${{ steps.ver.outputs.tag }}
+          name: ${{ steps.ver.outputs.tag }}
+          prerelease: false
+          publish: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

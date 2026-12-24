@@ -1,0 +1,63 @@
+name: Cut beta pre-release
+
+# On merge to main, publishes a GitHub pre-release tagged v<version>bN (version from pyproject.toml),
+# then starts publish-pypi.yml as its own run: releases made with GITHUB_TOKEN do not trigger workflows,
+# and a reusable-workflow call would break the attestations.
+# Off unless the repository variables ENABLE_PUBLISHING and ENABLE_BETA_RELEASES are both 'true'.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: read
+
+concurrency:
+  group: release-beta
+  cancel-in-progress: false
+
+jobs:
+  cut-beta:
+    if: vars.ENABLE_PUBLISHING == 'true' && vars.ENABLE_BETA_RELEASES == 'true'
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.ver.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - name: Compute the next beta version
+        id: ver
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          BASE=$(uv version --frozen --short)
+          LAST=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/git/matching-refs/tags/v${BASE}b" --jq '.[].ref' \
+            | sed -n 's/.*b\([0-9][0-9]*\)$/\1/p' | sort -n | tail -1)
+          NEXT=$(( ${LAST:-0} + 1 ))
+          echo "beta=${BASE}b${NEXT}" >> "$GITHUB_OUTPUT"
+          echo "tag=v${BASE}b${NEXT}" >> "$GITHUB_OUTPUT"
+      - uses: release-drafter/release-drafter@v6
+        with:
+          config-name: release-drafter.yml
+          version: ${{ steps.ver.outputs.beta }}
+          tag: ${{ steps.ver.outputs.tag }}
+          name: ${{ steps.ver.outputs.tag }}
+          prerelease: true
+          publish: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  publish-pypi:
+    needs: cut-beta
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Start publish-pypi.yml
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.cut-beta.outputs.tag }}
+        run: gh workflow run publish-pypi.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" -f tag="$TAG"

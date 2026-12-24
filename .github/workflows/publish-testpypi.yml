@@ -1,0 +1,55 @@
+name: Publish dev build to TestPyPI
+
+# On pull requests, uploads <version>.dev<run_id> to TestPyPI with Trusted Publishing.
+# TestPyPI must list this repository's `publish-testpypi.yml`, environment `testpypi`.
+# Off until the repository variable ENABLE_PUBLISHING is 'true'. Fork pull requests are skipped.
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: testpypi-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    if: vars.ENABLE_PUBLISHING == 'true' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - name: Refuse an unpublishable dependency
+        run: uv run --no-project --python 3.12 scripts/check_publishable.py
+      - name: Set the dev version and build
+        shell: bash
+        run: |
+          set -euo pipefail
+          uv version --frozen "$(uv version --frozen --short).dev${{ github.run_id }}"
+          uv build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: testpypi
+      url: https://test.pypi.org/project/flaui-mcp/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          attestations: true
+          repository-url: https://test.pypi.org/legacy/
+          skip-existing: true

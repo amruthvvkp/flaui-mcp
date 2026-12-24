@@ -179,6 +179,10 @@ npx @modelcontextprotocol/inspector --cli uv run flaui-mcp --allow-process notep
 
 Wrapper problems found while building this are in [WRAPPER_GAPS.md](WRAPPER_GAPS.md).
 
+## CI and releases
+
+See [RELEASING.md](RELEASING.md). Publishing is off until the wrapper's v1.0.0 is on PyPI.
+
 ## License
 
 MIT. The wrapper it depends on is LGPL-3.0-or-later.
