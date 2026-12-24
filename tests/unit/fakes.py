@@ -3,6 +3,7 @@
 from flaui_mcp.adapter_types import Info
 from flaui_mcp.safety import AllowList
 from flaui_mcp.session import Session
+from flaui_mcp.snapshot import Node
 from flaui_mcp.win32 import WindowRecord
 
 APP, OTHER = 100, 200
@@ -17,6 +18,7 @@ class Element:
         self.pid = pid
         self.hwnd = hwnd
         self.gone = False
+        self.key = (pid, hwnd)
 
 
 class System:
@@ -66,6 +68,44 @@ class Backend:
         self.system = system
         self.log: list[object] = []
         self.steal_focus_after_typing = False
+        self.checked = False
+        self.on_drag_move = lambda: None
+
+    def tree(self, root: Element, allowed_pid: object, include_offscreen: bool, depth: int) -> Node:
+        """A window with one checkbox whose state follows ``checked``."""
+        state = "checked" if self.checked else "unchecked"
+        box = Node("CheckBox", "OK", "ok", states=(state,), element=Element(root.pid, root.hwnd), key=(root.pid, 7))
+        return Node("Window", "App", element=root, children=[box], key=root.key)
+
+    def toggle(self, element: Element) -> str:
+        """Flip the checkbox."""
+        self.checked = not self.checked
+        return "checked" if self.checked else "unchecked"
+
+    def scroll(self, element: Element, direction: str, amount: int) -> float | None:
+        """No scroll pattern."""
+        return None
+
+    def scroll_into_view(self, element: Element) -> bool:
+        """No ScrollItem pattern."""
+        return False
+
+    def wheel(self, point: tuple[int, int], direction: str, amount: int) -> None:
+        """Record a wheel turn."""
+        self.log.append(("wheel", direction, amount))
+
+    def hover(self, point: tuple[int, int]) -> None:
+        """Record a hover."""
+        self.log.append("hover")
+
+    def drag(self, start: tuple[int, int], end: tuple[int, int], still_safe: object) -> bool:
+        """Move, check, then drop."""
+        self.on_drag_move()
+        if not still_safe():
+            self.log.append("drag cancelled")
+            return False
+        self.log.append("dropped")
+        return True
 
     def from_handle(self, hwnd: int) -> Element:
         """Element for a window."""
@@ -77,7 +117,7 @@ class Backend:
 
     def info(self, element: Element) -> Info:
         """Basic facts."""
-        return Info("OK", "ok", "Button", "", element.pid, element.hwnd, True, False, (0, 0, 10, 10))
+        return Info("OK", "ok", "Button", "", element.pid, element.hwnd, True, False, (0, 0, 10, 10), element.key)
 
     def parent(self, element: Element) -> None:
         """No parents."""
@@ -125,4 +165,6 @@ def make_session(allowed: tuple[str, ...] = ("app.exe",)) -> tuple[Session, Back
     """Build a session over fakes."""
     system = System()
     backend = Backend(system)
-    return Session(backend, AllowList(allowed), system), backend, system
+    session = Session(backend, AllowList(allowed), system)
+    session.settle = 0
+    return session, backend, system

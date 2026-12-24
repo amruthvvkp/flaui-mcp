@@ -15,22 +15,31 @@ class RefStore:
         """Start with no snapshot taken."""
         self.generation = 0
         self._items: list[Any] = []
+        self._by_key: dict[tuple[int, ...], str] = {}
 
     def new_snapshot(self) -> None:
         """Invalidate every existing ref and start a new generation."""
         self.generation += 1
         self._items = []
+        self._by_key = {}
 
-    def add(self, item: Any) -> str:
+    def add(self, item: Any, key: tuple[int, ...] = ()) -> str:
         """Register an element in the current generation.
 
         :param item: Object to return for the ref.
-        :return: The new ref.
+        :param key: Identity of the element; the same key keeps its ref.
+        :return: The ref.
         """
         if self.generation == 0:
             self.generation = 1
+        if key and (ref := self._by_key.get(key)):
+            self._items[int(ref.rsplit("e", 1)[1]) - 1] = item
+            return ref
         self._items.append(item)
-        return f"s{self.generation}e{len(self._items)}"
+        ref = f"s{self.generation}e{len(self._items)}"
+        if key:
+            self._by_key[key] = ref
+        return ref
 
     def get(self, ref: str) -> Any:
         """Resolve a ref.

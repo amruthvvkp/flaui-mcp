@@ -4,7 +4,7 @@ import pytest
 
 from flaui_mcp.errors import StaleRefError
 from flaui_mcp.refs import RefStore
-from flaui_mcp.snapshot import Node, SnapshotOptions, render
+from flaui_mcp.snapshot import Node, SnapshotOptions, changes, label_matches, render, view
 
 
 def tree() -> Node:
@@ -76,3 +76,38 @@ def test_refs_expire() -> None:
         refs.get(ref)
     with pytest.raises(StaleRefError, match="not a ref"):
         refs.get("button1")
+
+
+def keyed(*names: str) -> Node:
+    """A window of buttons identified by their first letter."""
+    children = [Node("Button", name, element=name, key=(ord(name[0]),)) for name in names]
+    return Node("Window", "W", key=(1,), children=children)
+
+
+def test_changes_list_added_changed_removed() -> None:
+    """Differences are marked, existing refs kept and new ones added."""
+    refs = RefStore()
+    render(keyed("Apply", "Back"), SnapshotOptions(), refs.add)
+    before = view(keyed("Apply", "Back"))
+    assert changes(before, keyed("Applied", "Cancel"), refs.add).splitlines() == [
+        '~ Button "Applied" [s1e2]',
+        '+ Button "Cancel" [s1e4]',
+        '- Button "Back"',
+    ]
+    assert changes(before, keyed("Apply", "Back"), refs.add) == "no visible changes"
+
+
+def test_changes_are_capped() -> None:
+    """A large change says how much was cut."""
+    many = Node("Window", "W", key=(1,), children=[Node("Text", f"row {i}", key=(2, i)) for i in range(200)])
+    text = changes(view(keyed()), many, RefStore().add)
+    assert len(text) < 3200 and "CUT: 160 more changes" in text
+
+
+def test_label_matching() -> None:
+    """A name must be given when there is one; quotes and case are forgiven."""
+    assert label_matches("button 'Save'", "Button", "Save", "btn")
+    assert label_matches('Button "Save" #btn', "Button", "Save", "btn")
+    assert label_matches("Edit #box", "Edit", "", "box")
+    assert not label_matches("Button #btn", "Button", "Save", "btn")
+    assert not label_matches('Button "Save all"', "Button", "Save", "")

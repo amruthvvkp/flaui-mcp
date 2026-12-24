@@ -12,11 +12,14 @@ from flaui.lib.pythonnet_bridge import setup_pythonnet_bridge
 
 setup_pythonnet_bridge()
 
+from collections.abc import Callable  # noqa: E402
+
 from flaui.core.application import Application  # noqa: E402
 from flaui.core.automation_elements import AutomationElement  # noqa: E402
 from flaui.core.cache_request import CacheRequest  # noqa: E402
 from FlaUI.Core.Conditions import PropertyCondition as CSPropertyCondition  # noqa: E402
 from FlaUI.Core.Conditions import TrueCondition as CSTrueCondition  # noqa: E402
+from FlaUI.Core.Definitions import ScrollAmount as CSScrollAmount  # noqa: E402
 from flaui.core.definitions import AutomationElementMode, ControlType, TreeScope  # noqa: E402
 from flaui.core.input import Keyboard, Mouse, Wait  # noqa: E402
 from flaui.lib.enums import UIAutomationTypes  # noqa: E402
@@ -41,6 +44,14 @@ def _value(prop: Any, default: Any) -> Any:
     except Exception:
         return default
     return default if value is None else value
+
+
+def _key(properties: Any) -> tuple[int, ...]:
+    """Return the runtime id, which stays the same while an element exists."""
+    try:
+        return tuple(int(part) for part in _value(properties.RuntimeId, []))
+    except Exception:
+        return ()
 
 
 def _pattern(element: Any, name: str) -> Any:
@@ -119,6 +130,7 @@ class Backend:
             enabled=bool(_value(props.IsEnabled, False)),
             offscreen=bool(_value(props.IsOffscreen, False)),
             rect=(rect.Left, rect.Top, rect.Right, rect.Bottom) if rect is not None else (0, 0, 0, 0),
+            key=_key(props),
         )
 
     def parent(self, element: AutomationElement) -> AutomationElement | None:
@@ -137,6 +149,7 @@ class Backend:
         for prop in (
             library.Element.Name, library.Element.AutomationId, library.Element.ControlType,
             library.Element.IsEnabled, library.Element.IsOffscreen, library.Element.ProcessId,
+            library.Element.RuntimeId,
         ):  # fmt: skip
             request.add_property(prop)
         request.tree_scope = TreeScope.Subtree
@@ -194,6 +207,7 @@ class Backend:
                 enabled=bool(_value(props.IsEnabled, True)),
                 offscreen=bool(_value(props.IsOffscreen, False)),
                 element=AutomationElement(raw_element=raw),
+                key=_key(props),
             )
             nodes.append((node, raw))
             if level < depth and len(nodes) < _MAX_TREE_NODES:
@@ -323,6 +337,29 @@ class Backend:
         names = ("Invoke", "Toggle", "SelectionItem", "ExpandCollapse", "Value", "RangeValue", "Scroll", "Window")
         return [name for name in names if _pattern(element, name)]
 
+    def scroll_into_view(self, element: AutomationElement) -> bool:
+        """Scroll an item into view through ScrollItem; False if unsupported."""
+        if not (pattern := _pattern(element, "ScrollItem")):
+            return False
+        pattern.ScrollIntoView()
+        return True
+
+    def scroll(self, element: AutomationElement, direction: str, amount: int) -> float | None:
+        """Scroll by pages through the Scroll pattern.
+
+        :return: The new position in percent, or None if the element cannot scroll that way.
+        """
+        vertical = direction in ("up", "down")
+        if not (pattern := _pattern(element, "Scroll")):
+            return None
+        if not _value(pattern.VerticallyScrollable if vertical else pattern.HorizontallyScrollable, False):
+            return None
+        step = CSScrollAmount.LargeIncrement if direction in ("down", "right") else CSScrollAmount.LargeDecrement
+        for _ in range(amount):
+            pattern.Scroll(*((CSScrollAmount.NoAmount, step) if vertical else (step, CSScrollAmount.NoAmount)))
+        Wait.until_input_is_processed()
+        return float(_value(pattern.VerticalScrollPercent if vertical else pattern.HorizontalScrollPercent, 0.0))
+
     # -- real input -----------------------------------------------------------
 
     def focus(self, element: AutomationElement) -> None:
@@ -346,6 +383,34 @@ class Backend:
         target = Point(raw_value=point)
         action = {"left": Mouse.left_click, "double": Mouse.left_double_click, "right": Mouse.right_click}[button]
         action(target, post_wait=True)
+
+    def wheel(self, point: tuple[int, int], direction: str, amount: int) -> None:
+        """Turn the mouse wheel over a point."""
+        Mouse.move_to(new_position=Point(raw_value=point))
+        lines = 3 * amount * (1 if direction in ("up", "left") else -1)
+        (Mouse.scroll if direction in ("up", "down") else Mouse.horizontal_scroll)(lines, post_wait=True)
+
+    def hover(self, point: tuple[int, int]) -> None:
+        """Move the pointer to a point."""
+        Mouse.move_to(new_position=Point(raw_value=point), post_wait=True)
+
+    def drag(self, start: tuple[int, int], end: tuple[int, int], still_safe: Callable[[], bool]) -> bool:
+        """Drag from one point to another; cancel with Escape if ``still_safe`` fails before release."""
+        Mouse.move_to(new_position=Point(raw_value=start), post_wait=True)
+        Mouse.down()
+        released = False
+        try:
+            Wait.until_input_is_processed()
+            Mouse.move_to(new_position=Point(raw_value=end), post_wait=True)
+            if not still_safe():
+                self.press(["ESCAPE"])
+                return False
+            released = True
+            return True
+        finally:
+            Mouse.up(post_wait=True)
+            if not released:
+                logger.warning("Drag cancelled before the drop")
 
     def type_text(self, text: str) -> None:
         """Type text with the real keyboard."""

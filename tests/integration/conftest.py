@@ -61,6 +61,24 @@ class Harness:
         assert result.is_error, f"{tool} unexpectedly succeeded"
         return result.content[0].text
 
+    def on(self, ref: str) -> dict[str, str]:
+        """The arguments that name an element: its ref and its description."""
+        found = self.ok("get_properties", ref=ref)
+        name = " ".join(found["name"].split()).replace('"', "'")
+        if name:
+            text = f'{found["control_type"]} "{name}"'
+        else:
+            text = (
+                f"{found['control_type']} #{found['automation_id']}"
+                if found["automation_id"]
+                else found["control_type"]
+            )
+        return {"ref": ref, "element": text}
+
+    def target(self, automation_id: str) -> dict[str, str]:
+        """Find an element by AutomationId and name it."""
+        return self.on(self.ref(automation_id))
+
     def snapshot(self, **arguments: Any) -> str:
         """Snapshot the launched window."""
         return self.ok("snapshot", window_id=self.window_id, **arguments)

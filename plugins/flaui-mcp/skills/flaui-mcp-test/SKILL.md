@@ -16,8 +16,8 @@ Arrange, act, then assert on what the app reports, not on what you expect it did
 ```tool-calls
 launch_app(executable="C:/path/to/App.exe")
 snapshot()
-set_value(ref="s1e4", value="2")
-invoke(ref="s1e9")
+set_value(element="Edit #Amount", ref="s1e4", value="2")
+invoke(element="Button 'Calculate'", ref="s1e9")
 wait_for(condition="name_contains", automation_id="Result", expected="4", timeout_seconds=5)
 get_properties(ref="s1e11")
 screenshot()

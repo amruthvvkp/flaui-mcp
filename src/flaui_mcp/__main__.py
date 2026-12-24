@@ -29,6 +29,7 @@ def parse_args(argv: list[str] | None = None) -> tuple[argparse.Namespace, Allow
     )
     parser.add_argument("--backend", choices=("uia3", "uia2"), default="uia3")
     parser.add_argument("--profile", choices=("control",), default="control")
+    parser.add_argument("--no-changes", action="store_true", help="Do not report what changed after actions.")
     parser.add_argument("--confirm-close", action="store_true", help="Ask the user before close_app.")
     parser.add_argument("--log-level", choices=("DEBUG", "INFO", "WARNING", "ERROR"), default="WARNING")
     args = parser.parse_args(argv)
@@ -45,7 +46,7 @@ def main() -> None:
     logging.basicConfig(stream=sys.stderr, level=args.log_level, format="%(levelname)s %(name)s: %(message)s")
     if not allow:
         logging.warning("No --allow-process given: every application action will be refused.")
-    worker = Worker(lambda: create_session(args.backend, allow))
+    worker = Worker(lambda: create_session(args.backend, allow, not args.no_changes))
     server = build_server(worker, confirm_close=args.confirm_close)
     server.run("stdio")
 

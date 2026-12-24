@@ -13,7 +13,7 @@ from mcp import Client, StdioServerParameters
 
 import flaui_mcp
 
-EXPECTED_TOOLS = 18
+EXPECTED_TOOLS = 21
 
 
 async def main() -> None:

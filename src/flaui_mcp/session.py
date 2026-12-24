@@ -2,16 +2,17 @@
 
 import logging
 import ntpath
+import time
 from collections.abc import Callable
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-from flaui_mcp.errors import FlaUIMCPError, NotAllowedError, StaleRefError
+from flaui_mcp.errors import FlaUIMCPError, NotAllowedError, StaleRefError, UnsupportedActionError
 from flaui_mcp.keys import parse_chord
 from flaui_mcp.refs import RefStore
 from flaui_mcp.safety import AllowList
-from flaui_mcp.snapshot import SnapshotOptions, clip, render
+from flaui_mcp.snapshot import SnapshotOptions, View, changes, clip, label, label_matches, render, view
 
 logger = logging.getLogger(__name__)
 
@@ -58,6 +59,7 @@ class ActionResult(BaseModel):
 
     message: str
     warning: str | None = None
+    changes: str | None = None
 
 
 class FoundElement(BaseModel):
@@ -104,12 +106,13 @@ def _same_number(left: str, right: str) -> bool:
 class Session:
     """Refs, launched applications and the checks in front of every action."""
 
-    def __init__(self, backend: Any, allow: AllowList, system: Any) -> None:
+    def __init__(self, backend: Any, allow: AllowList, system: Any, report_changes: bool = True) -> None:
         """Hold the collaborators.
 
         :param backend: :class:`flaui_mcp.adapter.Backend` or a test double.
         :param allow: Process allow-list.
         :param system: :mod:`flaui_mcp.win32` or a test double.
+        :param report_changes: Say what changed after each action.
         """
         self.backend = backend
         self.allow = allow
@@ -117,6 +120,10 @@ class Session:
         self.refs = RefStore()
         self.apps: dict[int, Any] = {}
         self.current_pid = 0
+        self.report_changes = report_changes
+        self.views: dict[int, View] = {}
+        #: Seconds to let the app redraw before reading what changed.
+        self.settle = 0.2
 
     # -- checks ---------------------------------------------------------------
 
@@ -256,6 +263,9 @@ class Session:
             where = f'window "{window.title}" (id {window.window_id}, {window.process})'
         tree = self.backend.tree(root, self._allowed_pid, options.include_offscreen, options.depth)
         self.refs.new_snapshot()
+        self.views.clear()
+        if not (root_ref or options.include_offscreen) and options.depth >= SnapshotOptions().depth:
+            self.views[window.window_id] = view(tree)
         rendered = render(tree, options, self.refs.add)
         return f"snapshot s{self.refs.generation} | {where} | {rendered.shown} elements\n{rendered.text}"
 
@@ -274,7 +284,7 @@ class Session:
         for element, info in allowed[:limit]:
             found.append(
                 FoundElement(
-                    ref=self.refs.add(element),
+                    ref=self.refs.add(element, info.key),
                     control_type=info.control_type,
                     name=clip(info.name),
                     automation_id=info.automation_id,
@@ -343,48 +353,135 @@ class Session:
             case _:
                 return condition in self.backend.states(elements[0])
 
-    # -- pattern actions ------------------------------------------------------
+    # -- what changed ---------------------------------------------------------
 
-    def _act(self, ref: str) -> tuple[Any, str]:
+    def _tree(self, hwnd: int) -> Any:
+        element = self.backend.from_handle(hwnd)
+        self._require_pid(self.backend.info(element).pid)
+        return self.backend.tree(element, self._allowed_pid, False, SnapshotOptions().depth)
+
+    def _changes(self, hwnd: int, before: View, windows: set[int]) -> str:
+        time.sleep(self.settle)
+        now = self.windows()
+        opened = [f'new window "{w.title}" (window_id {w.window_id})' for w in now if w.window_id not in windows]
+        if hwnd not in {w.window_id for w in now}:
+            self.views.pop(hwnd, None)
+            return "\n".join(["the window closed", *opened])
+        tree = self._tree(hwnd)
+        text = changes(before, tree, self.refs.add)
+        self.views[hwnd] = view(tree)
+        return "\n".join([*opened, text])
+
+    def _perform(self, hwnd: int, action: Callable[[], str]) -> ActionResult:
+        """Run an action and report what it changed in its window."""
+        before: View | None = None
+        windows: set[int] = set()
+        if self.report_changes and hwnd:
+            try:
+                windows = {w.window_id for w in self.windows()}
+                before = self.views[hwnd] if hwnd in self.views else view(self._tree(hwnd))
+            except Exception:
+                logger.info("Could not read the window before the action", exc_info=True)
+        foreground = self.system.foreground_window()
+        result = self._done(action(), foreground)
+        if before is not None:
+            try:
+                result.changes = self._changes(hwnd, before, windows)
+            except Exception:
+                # The action happened; failing to describe it must not look like a failed action.
+                logger.info("Could not read the window after the action", exc_info=True)
+                self.views.pop(hwnd, None)
+                result.changes = "could not read changes; call snapshot"
+        return result
+
+    # -- approval text --------------------------------------------------------
+
+    def _named(self, ref: str, description: str) -> tuple[Any, Any]:
+        """Resolve a ref, refusing unless the description the person saw names that element."""
         element, info = self._element(ref)
+        if not label_matches(description, info.control_type, info.name, info.automation_id):
+            actual = label(info.control_type, info.name, info.automation_id)
+            raise FlaUIMCPError(
+                f"Nothing was done: element={clip(description)!r} does not match {ref}, which is {actual}. "
+                f"Pass element={actual!r} if that is what you mean."
+            )
+        return element, info
+
+    def _enabled(self, ref: str, description: str) -> tuple[Any, Any, str]:
+        element, info = self._named(ref, description)
         if not info.enabled:
             raise FlaUIMCPError(f"The element {ref} is disabled.")
-        return element, f"{info.control_type} {clip(info.name)!r}"
+        return element, info, label(info.control_type, info.name, info.automation_id)
 
-    def invoke(self, ref: str) -> ActionResult:
+    # -- pattern actions ------------------------------------------------------
+
+    def invoke(self, ref: str, description: str) -> ActionResult:
         """Invoke."""
-        element, label = self._act(ref)
-        before = self.system.foreground_window()
-        self.backend.invoke(element)
-        return self._done(f"Invoked {label}.", before)
+        element, _, name = self._enabled(ref, description)
 
-    def toggle(self, ref: str) -> ActionResult:
+        def act() -> str:
+            self.backend.invoke(element)
+            return f"Invoked {name}."
+
+        return self._perform(self._hwnd(element), act)
+
+    def toggle(self, ref: str, description: str) -> ActionResult:
         """Toggle."""
-        element, label = self._act(ref)
-        before = self.system.foreground_window()
-        state = self.backend.toggle(element)
-        return self._done(f"Toggled {label}; now {state}.", before)
+        element, _, name = self._enabled(ref, description)
+        return self._perform(self._hwnd(element), lambda: f"Toggled {name}; now {self.backend.toggle(element)}.")
 
-    def select(self, ref: str, item: str) -> ActionResult:
+    def select(self, ref: str, description: str, item: str) -> ActionResult:
         """Select an element or a named child."""
-        element, label = self._act(ref)
-        selected = self.backend.select(element, item)
-        return self._done(f"Selected {selected!r} in {label}." if item else f"Selected {label}.")
+        element, _, name = self._enabled(ref, description)
 
-    def set_value(self, ref: str, value: str) -> ActionResult:
+        def act() -> str:
+            selected = self.backend.select(element, item)
+            return f"Selected {selected!r} in {name}." if item else f"Selected {name}."
+
+        return self._perform(self._hwnd(element), act)
+
+    def set_value(self, ref: str, description: str, value: str) -> ActionResult:
         """Set a value."""
-        element, label = self._act(ref)
+        element, _, name = self._enabled(ref, description)
         if len(value) > MAX_TEXT:
             raise FlaUIMCPError(f"Value must be at most {MAX_TEXT} characters.")
-        before = self.system.foreground_window()
-        self.backend.set_value(element, value)
-        now = self.backend.value(element)
-        result = self._done(f"Set {label}." if now is None else f"Set {label}; value is now {clip(now)!r}.", before)
-        if now is not None and now != value and not _same_number(now, value):
+        now: list[str | None] = []
+
+        def act() -> str:
+            self.backend.set_value(element, value)
+            now.append(self.backend.value(element))
+            return f"Set {name}." if now[0] is None else f"Set {name}; value is now {clip(now[0])!r}."
+
+        result = self._perform(self._hwnd(element), act)
+        if now[0] is not None and now[0] != value and not _same_number(now[0], value):
             result.warning = (
                 "The control reports a different value than requested. It may use another scale, such as percent."
             )
         return result
+
+    def scroll(self, ref: str, description: str, direction: str, amount: int) -> ActionResult:
+        """Scroll with UIA patterns, falling back to the mouse wheel."""
+        element, info = self._named(ref, description)
+        name = label(info.control_type, info.name, info.automation_id)
+        hwnd = self._hwnd(element)
+
+        def act() -> str:
+            if direction == "into_view":
+                if not self.backend.scroll_into_view(element):
+                    raise UnsupportedActionError("This element cannot scroll itself into view. Scroll its container.")
+                return f"Scrolled {name} into view."
+            node = element
+            for _ in range(64):
+                if node is None or not self._allowed_pid(self.backend.info(node).pid):
+                    break
+                if (position := self.backend.scroll(node, direction, amount)) is not None:
+                    return f"Scrolled {direction} from {name}; now at {position:.0f}%."
+                node = self.backend.parent(node)
+            point = self._point(element, info)
+            self.backend.wheel(point, direction, amount)
+            return f"Turned the mouse wheel {direction} over {name}."
+
+        return self._perform(hwnd, act)
 
     # -- real input -----------------------------------------------------------
 
@@ -410,31 +507,74 @@ class Session:
             self.backend.focus(element)
         self._require_foreground(pid)
 
-    def click(self, ref: str, button: str) -> ActionResult:
-        """Click with the real mouse, only if the target window is what is under the point."""
-        element, info = self._element(ref)
-        if not info.enabled:
-            raise FlaUIMCPError(f"The element {ref} is disabled.")
+    def _require_under_pointer(self, point: tuple[int, int], pid: int, what: str) -> None:
+        if self.system.pid_at_point(*point) != pid:
+            raise NotAllowedError(f"Refused {what}: another process's window covers that point.")
+
+    def _point(self, element: Any, info: Any) -> tuple[int, int]:
+        """Bring the element forward and return the point the mouse may use on it."""
         self._bring_forward(element, info.pid)
         point = self.backend.clickable_point(element)
-        if self.system.pid_at_point(*point) != info.pid:
-            raise NotAllowedError("Refused click: another process's window covers that point.")
+        self._require_under_pointer(point, info.pid, "mouse input")
         self._require_foreground(info.pid)
-        before = self.system.foreground_window()
-        self.backend.click(point, button)
-        verb = {"left": "Clicked", "double": "Double-clicked", "right": "Right-clicked"}[button]
-        return self._done(f"{verb} {info.control_type} {clip(info.name)!r}.", before)
+        return point
 
-    def _keyboard_target(self, ref: str) -> int:
+    def click(self, ref: str, description: str, button: str) -> ActionResult:
+        """Click with the real mouse, only if the target window is what is under the point."""
+        element, info, name = self._enabled(ref, description)
+
+        def act() -> str:
+            self.backend.click(self._point(element, info), button)
+            verb = {"left": "Clicked", "double": "Double-clicked", "right": "Right-clicked"}[button]
+            return f"{verb} {name}."
+
+        return self._perform(self._hwnd(element), act)
+
+    def hover(self, ref: str, description: str) -> ActionResult:
+        """Move the pointer over an element."""
+        element, info = self._named(ref, description)
+
+        def act() -> str:
+            self.backend.hover(self._point(element, info))
+            return f"Hovering over {label(info.control_type, info.name, info.automation_id)}."
+
+        return self._perform(self._hwnd(element), act)
+
+    def drag(self, ref: str, description: str, to_ref: str, to_description: str) -> ActionResult:
+        """Drag one element onto another, checking both ends and again before the drop."""
+        element, info, name = self._enabled(ref, description)
+        target, target_info, target_name = self._enabled(to_ref, to_description)
+
+        def act() -> str:
+            self._bring_forward(element, info.pid)
+            start = self.backend.clickable_point(element)
+            end = self.backend.clickable_point(target)
+            self._require_under_pointer(start, info.pid, "drag")
+            self._require_under_pointer(end, target_info.pid, "drop")
+            self._require_foreground(info.pid)
+
+            def still_safe() -> bool:
+                return self.system.pid_at_point(*end) == target_info.pid and self._allowed_pid(self._foreground_pid())
+
+            if not self.backend.drag(start, end, still_safe):
+                raise NotAllowedError("Drag cancelled: the drop point or foreground window changed to another process.")
+            return f"Dragged {name} to {target_name}."
+
+        return self._perform(self._hwnd(element), act)
+
+    def _keyboard_target(self, ref: str, description: str) -> tuple[int, int, str]:
+        """Focus the target and return its pid, window and label."""
         if ref:
-            element, info = self._element(ref)
+            element, info, name = self._enabled(ref, description)
             self._bring_forward(element, info.pid)
             self.backend.focus(element)
-            pid = info.pid
-        else:
-            pid = self._foreground_pid()
+            self._require_foreground(info.pid)
+            return info.pid, self._hwnd(element), name
+        if description:
+            raise FlaUIMCPError("Give ref with element, or neither.")
+        pid = self._foreground_pid()
         self._require_foreground(pid)
-        return pid
+        return pid, self.system.foreground_window(), "the focused element"
 
     def _send(self, pid: int, pieces: list[Any], send: Callable[[Any], None]) -> None:
         for number, piece in enumerate(pieces):
@@ -444,22 +584,28 @@ class Session:
                 raise NotAllowedError(f"Stopped after {number} of {len(pieces)} parts. {error}") from error
             send(piece)
 
-    def type_text(self, text: str, ref: str) -> ActionResult:
+    def type_text(self, text: str, ref: str, description: str) -> ActionResult:
         """Type with the real keyboard in short chunks, rechecking the target before each."""
         if not text or len(text) > MAX_TEXT:
             raise FlaUIMCPError(f"Text must be 1 to {MAX_TEXT} characters.")
-        pid = self._keyboard_target(ref)
+        pid, hwnd, name = self._keyboard_target(ref, description)
         chunks = [text[i : i + _CHUNK] for i in range(0, len(text), _CHUNK)]
-        before = self.system.foreground_window()
-        self._send(pid, chunks, self.backend.type_text)
-        return self._done(f"Typed {len(text)} characters.", before)
 
-    def press_keys(self, keys: list[str], ref: str) -> ActionResult:
+        def act() -> str:
+            self._send(pid, chunks, self.backend.type_text)
+            return f"Typed {len(text)} characters into {name}."
+
+        return self._perform(hwnd, act)
+
+    def press_keys(self, keys: list[str], ref: str, description: str) -> ActionResult:
         """Press key chords in order."""
         chords = [parse_chord(chord) for chord in keys]
         if not chords or len(chords) > 20:
             raise FlaUIMCPError("Give 1 to 20 key chords.")
-        pid = self._keyboard_target(ref)
-        before = self.system.foreground_window()
-        self._send(pid, chords, self.backend.press)
-        return self._done(f"Pressed {', '.join(keys)}.", before)
+        pid, hwnd, name = self._keyboard_target(ref, description)
+
+        def act() -> str:
+            self._send(pid, chords, self.backend.press)
+            return f"Pressed {', '.join(keys)} in {name}."
+
+        return self._perform(hwnd, act)

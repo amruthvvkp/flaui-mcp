@@ -9,8 +9,8 @@ from mcp.types import ElicitResult
 from flaui_mcp.server import Worker, build_server
 
 TOOLS = (
-    "attach_app click close_app double_click find_element get_properties invoke launch_app list_windows press_keys "
-    "right_click screenshot select set_value snapshot toggle type_text wait_for"
+    "attach_app click close_app double_click drag find_element get_properties hover invoke launch_app list_windows "
+    "press_keys right_click screenshot scroll select set_value snapshot toggle type_text wait_for"
 ).split()
 
 
@@ -38,7 +38,7 @@ def test_errors_reach_the_agent() -> None:
 
     async def run() -> None:
         async with Client(server()[0]) as client:
-            stale = await client.call_tool("invoke", {"ref": "s9e1"})
+            stale = await client.call_tool("invoke", {"element": "Button", "ref": "s9e1"})
             assert stale.is_error and "snapshot" in stale.content[0].text
             bad = await client.call_tool("snapshot", {"depth": 0})
             assert bad.is_error

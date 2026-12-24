@@ -101,6 +101,7 @@ VS Code (`.vscode/mcp.json`) uses `servers` instead of `mcpServers`:
 | `--backend uia3\|uia2` | UI Automation version; `uia3` by default. |
 | `FLAUI_MCP_ALLOW_PROCESS` | Environment variable adding to the list, separated by semicolons. |
 | `--version` | Print the version. |
+| `--no-changes` | Do not report what changed after actions. |
 | `--confirm-close` | Ask you (MCP elicitation) before `close_app`. Clients that cannot ask get a refusal. |
 | `--profile control` | The only profile for now. |
 | `--log-level` | Logs go to stderr. |
@@ -117,10 +118,29 @@ VS Code (`.vscode/mcp.json`) uses `servers` instead of `mcpServers`:
 | `find_element` | By AutomationId, name, control type or XPath | |
 | `get_properties` | Details, value and supported patterns | |
 | `invoke`, `toggle`, `select`, `set_value` | Act through UIA patterns | |
-| `click`, `double_click`, `right_click` | Mouse | yes |
+| `scroll` | By page or into view, through UIA patterns; the mouse wheel if there is none | only then |
+| `click`, `double_click`, `right_click`, `hover`, `drag` | Mouse | yes |
 | `type_text`, `press_keys` | Keyboard | yes |
 | `screenshot` | PNG of one window or element | |
 | `wait_for` | Poll for exists, not_exists, enabled, disabled, name_contains, value_equals, checked, unchecked | |
+
+### What changed
+
+Every action returns what changed in its window, so a new snapshot is rarely needed:
+
+```
+~ CheckBox "Test Checkbox" #SimpleCheckBox [s1e23] (checked)
+```
+
+`~` changed, `+` appeared, `-` disappeared; new windows are named. An element that already had a ref keeps it.
+The list is cut at 40 lines or 3,000 characters and says how many changes are missing. `--no-changes` turns it
+off and saves the extra tree read.
+
+### Approval prompts
+
+Action tools take `element`, the target's type and name as the snapshot shows them (`Button "Save"`, or
+`Edit #TextBox` when unnamed), so the client's approval prompt says what will happen to what. The server compares
+it with the real element (both ends of a `drag`) and does nothing if it does not match.
 
 ### Snapshots and refs
 
@@ -133,7 +153,7 @@ snapshot s1 | window "FlaUI WPF Test App" (id 9569150, WpfApplication.exe) | 52 
       - CheckBox "Test Checkbox" #SimpleCheckBox [s1e23] (unchecked)
 ```
 
-Refs belong to one snapshot. `snapshot` replaces all of them; `find_element` adds refs to the current one.
+Refs belong to one snapshot. `snapshot` replaces all of them; `find_element` and actions add to the current one.
 An old, unknown or vanished ref returns an error that says to take a new snapshot.
 
 Offscreen elements, unnamed layout panes and labels that repeat their parent's name are left out. Options:
@@ -178,14 +198,21 @@ Reproduce with `uv run python scripts/measure_snapshot.py <test_applications fol
 
 | App | Backend | Elements | Characters | ~Tokens | Median ms | Max ms |
 |---|---|---|---|---|---|---|
-| WinForms | UIA3 | 57 | 2812 | 703 | 94 | 167 |
-| WinForms | UIA2 | 56 | 3060 | 765 | 212 | 346 |
-| WPF | UIA3 | 52 | 2457 | 614 | 203 | 352 |
-| WPF | UIA2 | 54 | 2616 | 654 | 101 | 189 |
+| WinForms | UIA3 | 57 | 2811 | 702 | 122 | 245 |
+| WinForms | UIA2 | 56 | 3060 | 765 | 272 | 519 |
+| WPF | UIA3 | 52 | 2458 | 614 | 256 | 484 |
+| WPF | UIA2 | 54 | 2617 | 654 | 123 | 336 |
 
-`interactive_only` saves about 13%. Starting the server and launching an app took 2.7 to 3.2 seconds, mostly
-.NET and Python imports. The tool definitions a client loads are about 14,500 characters (~3,600 tokens),
-of which ~5,500 characters are output schemas. See the [comparison with Playwright MCP](docs/playwright-mcp-comparison.md).
+Another UI test run was active on the machine during these timings, so read them as upper figures.
+
+`interactive_only` saves about 13%. Starting the server and launching an app took 3.2 to 3.4 seconds, mostly
+.NET and Python imports.
+
+After an action, the change report was 60 characters for a ticked check box and 1,300 to 2,000 characters (cut at
+40 lines) for a tab switch, against about 4,000 for a new snapshot of that tab.
+
+The tool definitions a client loads are about 19,000 characters (~4,800 tokens), of which ~7,200 characters are
+output schemas. See the [comparison with Playwright MCP](docs/playwright-mcp-comparison.md).
 
 ## Tests
 
@@ -216,7 +243,10 @@ npx @modelcontextprotocol/inspector --cli uv run flaui-mcp --allow-process notep
 - `uvx flaui-mcp` will work only once the package is published.
 - Refs are not dropped on UIA structure-changed events; each use checks that the element still exists.
 - `wait_for` polls every 250 ms and does not use the wrapper's `expect()`.
-- No scroll or drag tools.
+- Scrolling inside a view often changes nothing in the tree; the result then gives the position instead.
+- Lists that create rows only when shown need `scroll`, then `find_element`.
+- The `element` check uses the name the app reports, which could itself be misleading in a hostile app.
+  `type_text` and `press_keys` without a ref go to whatever has focus, and the prompt cannot name it.
 - Popups, menus and drop-downs can be separate windows: use `list_windows`, then pass `window_id`.
 - Windows can refuse to bring an app to the front while you work in another one; real input is then refused.
 - The server does not close apps it launched when it stops.

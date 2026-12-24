@@ -16,3 +16,4 @@ class Info:
     enabled: bool
     offscreen: bool
     rect: tuple[int, int, int, int]
+    key: tuple[int, ...] = ()

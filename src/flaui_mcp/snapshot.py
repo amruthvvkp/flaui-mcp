@@ -24,6 +24,7 @@ class Node:
     states: tuple[str, ...] = ()
     element: Any = None
     children: list["Node"] = field(default_factory=list)
+    key: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -65,6 +66,26 @@ def clip(text: str) -> str:
     return text if len(text) <= _MAX_TEXT else f"{text[: _MAX_TEXT - 1]}…"
 
 
+def label(control_type: str, name: str, automation_id: str) -> str:
+    """Name an element the way snapshot lines do, e.g. ``Button "Save"``."""
+    if name:
+        quoted = clip(name).replace('"', "'")
+        return f'{control_type} "{quoted}"'
+    return f"{control_type} #{clip(automation_id)}" if automation_id else control_type
+
+
+def label_matches(description: str, control_type: str, name: str, automation_id: str) -> bool:
+    """Return whether a description names this element. A name, when there is one, must be given."""
+
+    def normal(text: str) -> str:
+        return " ".join(text.replace("'", '"').split()).casefold()
+
+    accepted = [label(control_type, name, automation_id)]
+    if name and automation_id:
+        accepted.append(f"{accepted[0]} #{clip(automation_id)}")
+    return normal(description) in {normal(a) for a in accepted}
+
+
 def _prune(node: Node, options: SnapshotOptions, level: int) -> list[Node]:
     """Return the nodes that replace ``node`` after pruning (none, itself, or its children)."""
     if node.offscreen and not options.include_offscreen and level > 0:
@@ -79,7 +100,7 @@ def _prune(node: Node, options: SnapshotOptions, level: int) -> list[Node]:
     ]
     pruned = Node(
         node.control_type, node.name, node.automation_id, node.enabled, node.offscreen, node.states, node.element,
-        children,
+        children, node.key,
     )  # fmt: skip
     if level == 0:
         return [pruned]
@@ -92,14 +113,15 @@ def _prune(node: Node, options: SnapshotOptions, level: int) -> list[Node]:
     return children if anonymous else [pruned]
 
 
-def _line(node: Node, ref: str, level: int) -> str:
+def _line(node: Node, ref: str | None, level: int) -> str:
     parts = [f"{'  ' * level}- {node.control_type}"]
     if node.name:
         quoted = clip(node.name).replace('"', "'")
         parts.append(f'"{quoted}"')
     if node.automation_id:
         parts.append(f"#{clip(node.automation_id)}")
-    parts.append(f"[{ref}]")
+    if ref is not None:
+        parts.append(f"[{ref}]")
     states = list(node.states)
     if not node.enabled:
         states.append("disabled")
@@ -110,7 +132,64 @@ def _line(node: Node, ref: str, level: int) -> str:
     return " ".join(parts)
 
 
-def render(root: Node, options: SnapshotOptions, add_ref: Callable[[Any], str]) -> Rendered:
+def _ordered(root: Node, options: SnapshotOptions) -> list[tuple[Node, int]]:
+    """Return the pruned tree in reading order with levels."""
+    ordered: list[tuple[Node, int]] = []
+    stack = [(node, 0) for node in _prune(root, options, 0)]
+    while stack:
+        node, level = stack.pop()
+        ordered.append((node, level))
+        stack.extend((child, level + 1) for child in reversed(node.children))
+    return ordered
+
+
+View = dict[tuple[int, ...], str]
+
+
+def view(root: Node) -> View:
+    """Describe every shown element by identity, for comparing two moments."""
+    return {node.key: _line(node, None, 0)[2:] for node, _ in _ordered(root, SnapshotOptions()) if node.key}
+
+
+def changes(
+    before: View,
+    root: Node,
+    add_ref: Callable[[Any, tuple[int, ...]], str],
+    max_lines: int = 40,
+    max_chars: int = 3000,
+) -> str:
+    """Describe what differs from ``before``: changed (~), added (+) and removed (-) elements.
+
+    Elements that already had a ref keep it.
+
+    :param before: Earlier :func:`view` of the same window.
+    :param root: The tree now.
+    :param add_ref: Returns the element's existing ref, or a new one.
+    """
+    current = [(node, _line(node, None, 0)[2:]) for node, _ in _ordered(root, SnapshotOptions()) if node.key]
+    found = [("~", n) for n, line in current if n.key in before and before[n.key] != line]
+    found += [("+", n) for n, _ in current if n.key not in before]
+    present = {node.key for node, _ in current}
+    removed = [line for key, line in before.items() if key not in present]
+    total = len(found) + len(removed)
+    if not total:
+        return "no visible changes"
+    lines: list[str] = []
+    size = 0
+    for mark, item in [*found, *(("-", line) for line in removed)]:
+        estimate = len(_line(item, None, 0) if isinstance(item, Node) else item) + 14
+        if len(lines) >= max_lines or size + estimate > max_chars:
+            lines.append(f"... CUT: {total - len(lines)} more changes. Call snapshot to see the window.")
+            break
+        if isinstance(item, Node):
+            lines.append(f"{mark} {_line(item, add_ref(item.element, item.key), 0)[2:]}")
+        else:
+            lines.append(f"{mark} {item}")
+        size += len(lines[-1]) + 1
+    return "\n".join(lines)
+
+
+def render(root: Node, options: SnapshotOptions, add_ref: Callable[[Any, tuple[int, ...]], str]) -> Rendered:
     """Prune a tree and print it, one element per line.
 
     Refs are only created for printed elements. Output stops at the element or character cap.
@@ -120,12 +199,7 @@ def render(root: Node, options: SnapshotOptions, add_ref: Callable[[Any], str]) 
     :param add_ref: Registers an element and returns its ref.
     :return: Text plus counts of shown and omitted elements.
     """
-    ordered: list[tuple[Node, int]] = []
-    stack = [(node, 0) for node in _prune(root, options, 0)]
-    while stack:
-        node, level = stack.pop()
-        ordered.append((node, level))
-        stack.extend((child, level + 1) for child in reversed(node.children))
+    ordered = _ordered(root, options)
     lines: list[str] = []
     size = 0
     for node, level in ordered:
@@ -133,7 +207,7 @@ def render(root: Node, options: SnapshotOptions, add_ref: Callable[[Any], str]) 
         estimate = len(_line(node, "", level)) + 12
         if len(lines) >= options.max_elements or size + estimate > options.max_chars:
             break
-        line = _line(node, add_ref(node.element), level)
+        line = _line(node, add_ref(node.element, node.key), level)
         lines.append(line)
         size += len(line) + 1
     omitted = len(ordered) - len(lines)
