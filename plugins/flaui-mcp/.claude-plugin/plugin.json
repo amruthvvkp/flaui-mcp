@@ -1,0 +1,26 @@
+{
+  "name": "flaui-mcp",
+  "version": "0.1.0",
+  "displayName": "FlaUI MCP",
+  "description": "Drive and test Windows desktop apps through the flaui-mcp server, with setup, control and testing skills.",
+  "author": { "name": "Amruth VVKP", "url": "https://github.com/amruthvvkp" },
+  "homepage": "https://github.com/amruthvvkp/flaui-mcp",
+  "repository": "https://github.com/amruthvvkp/flaui-mcp",
+  "license": "MIT",
+  "keywords": ["windows", "ui-automation", "flaui", "mcp", "computer-use", "testing"],
+  "userConfig": {
+    "allow_process": {
+      "type": "string",
+      "title": "Allowed applications",
+      "description": "Executable names or full paths the server may control, separated by semicolons. Empty allows nothing.",
+      "default": ""
+    }
+  },
+  "mcpServers": {
+    "flaui": {
+      "command": "uvx",
+      "args": ["--from", "git+https://github.com/amruthvvkp/flaui-mcp@v0.1.0", "flaui-mcp"],
+      "env": { "FLAUI_MCP_ALLOW_PROCESS": "${user_config.allow_process}" }
+    }
+  }
+}

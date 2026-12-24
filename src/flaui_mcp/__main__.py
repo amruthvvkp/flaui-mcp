@@ -2,10 +2,14 @@
 
 import argparse
 import logging
+import os
 import sys
 
+from flaui_mcp import __version__
 from flaui_mcp.safety import AllowList
 from flaui_mcp.server import Worker, build_server, create_session
+
+ALLOW_ENV = "FLAUI_MCP_ALLOW_PROCESS"
 
 
 def parse_args(argv: list[str] | None = None) -> tuple[argparse.Namespace, AllowList]:
@@ -14,12 +18,14 @@ def parse_args(argv: list[str] | None = None) -> tuple[argparse.Namespace, Allow
     :param argv: Arguments without the program name; ``sys.argv`` when None.
     """
     parser = argparse.ArgumentParser(prog="flaui-mcp", description="MCP server for Windows desktop apps (stdio).")
+    parser.add_argument("--version", action="version", version=f"flaui-mcp {__version__}")
     parser.add_argument(
         "--allow-process",
         action="append",
         default=[],
         metavar="EXE",
-        help="Executable name or absolute path that may be launched and controlled. Repeatable. Nothing by default.",
+        help=f"Executable name or absolute path that may be launched and controlled. Repeatable; {ALLOW_ENV} adds "
+        "more, separated by semicolons. Nothing by default.",
     )
     parser.add_argument("--backend", choices=("uia3", "uia2"), default="uia3")
     parser.add_argument("--profile", choices=("control",), default="control")
@@ -27,7 +33,7 @@ def parse_args(argv: list[str] | None = None) -> tuple[argparse.Namespace, Allow
     parser.add_argument("--log-level", choices=("DEBUG", "INFO", "WARNING", "ERROR"), default="WARNING")
     args = parser.parse_args(argv)
     try:
-        allow = AllowList(args.allow_process)
+        allow = AllowList(args.allow_process + [e for e in os.environ.get(ALLOW_ENV, "").split(";") if e.strip()])
     except ValueError as error:
         parser.error(str(error))
     return args, allow

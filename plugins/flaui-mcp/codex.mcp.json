@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "flaui": {
+      "command": "uvx",
+      "args": ["--from", "git+https://github.com/amruthvvkp/flaui-mcp@v0.1.0", "flaui-mcp"],
+      "env_vars": ["FLAUI_MCP_ALLOW_PROCESS"]
+    }
+  }
+}

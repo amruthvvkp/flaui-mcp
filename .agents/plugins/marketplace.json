@@ -1,0 +1,12 @@
+{
+  "name": "flaui-mcp",
+  "interface": { "displayName": "FlaUI MCP" },
+  "plugins": [
+    {
+      "name": "flaui-mcp",
+      "source": { "source": "local", "path": "./plugins/flaui-mcp" },
+      "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
+      "category": "Developer Tools"
+    }
+  ]
+}

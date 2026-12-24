@@ -4,9 +4,53 @@ An MCP server that lets AI agents drive Windows desktop applications through
 [FlaUI for Python](https://github.com/amruthvvkp/flaui-uiautomation-wrapper): typed tools, small snapshots,
 UIA2 or UIA3, and a process allow-list that denies everything by default.
 
-This is version 0.1.0 with one profile, `control`. It is not published to PyPI yet.
+This is version 0.1.0 with one profile, `control`. It is not published yet: the install commands that name
+`amruthvvkp/flaui-mcp` work once the repository exists on GitHub and is tagged `v0.1.0` (see
+[RELEASING.md](RELEASING.md)).
 
-## Install
+## Plugins: server plus agent skills
+
+Three skills (`flaui-mcp-setup`, `flaui-mcp-drive`, `flaui-mcp-test`) come with the server registration.
+
+Claude Code:
+
+```text
+/plugin marketplace add amruthvvkp/flaui-mcp
+/plugin install flaui-mcp@flaui-mcp
+```
+
+Then set the plugin's `allow_process` option (`/plugin configure flaui-mcp@flaui-mcp`).
+
+Codex:
+
+```powershell
+codex plugin marketplace add amruthvvkp/flaui-mcp
+```
+
+```powershell
+codex plugin add flaui-mcp@flaui-mcp
+```
+
+Codex plugins take no options, so set the variable for your user and restart Codex:
+
+```powershell
+[Environment]::SetEnvironmentVariable('FLAUI_MCP_ALLOW_PROCESS', 'C:\path\to\YourApp.exe', 'User')
+```
+
+For the Python library itself, use the wrapper's
+[agent skills](https://github.com/amruthvvkp/flaui-uiautomation-wrapper/tree/master/plugins/flaui/skills).
+
+## Server only, one command
+
+```powershell
+claude mcp add flaui -- uvx --from git+https://github.com/amruthvvkp/flaui-mcp@v0.1.0 flaui-mcp --allow-process C:/path/to/YourApp.exe
+```
+
+```powershell
+codex mcp add flaui -- uvx --from git+https://github.com/amruthvvkp/flaui-mcp@v0.1.0 flaui-mcp --allow-process C:/path/to/YourApp.exe
+```
+
+## Run from a checkout
 
 Needs Windows, Python 3.11+, [uv](https://docs.astral.sh/uv/) and git (the wrapper is installed from GitHub).
 
@@ -55,6 +99,8 @@ VS Code (`.vscode/mcp.json`) uses `servers` instead of `mcpServers`:
 |---|---|
 | `--allow-process EXE` | Executable name or absolute path that may be launched, read and controlled. Repeatable. |
 | `--backend uia3\|uia2` | UI Automation version; `uia3` by default. |
+| `FLAUI_MCP_ALLOW_PROCESS` | Environment variable adding to the list, separated by semicolons. |
+| `--version` | Print the version. |
 | `--confirm-close` | Ask you (MCP elicitation) before `close_app`. Clients that cannot ask get a refusal. |
 | `--profile control` | The only profile for now. |
 | `--log-level` | Logs go to stderr. |
@@ -138,8 +184,8 @@ Reproduce with `uv run python scripts/measure_snapshot.py <test_applications fol
 | WPF | UIA2 | 54 | 2616 | 654 | 101 | 189 |
 
 `interactive_only` saves about 13%. Starting the server and launching an app took 2.7 to 3.2 seconds, mostly
-.NET and Python imports. The tool definitions a client loads are about 12,800 characters (~3,200 tokens),
-of which ~5,500 characters are output schemas.
+.NET and Python imports. The tool definitions a client loads are about 14,500 characters (~3,600 tokens),
+of which ~5,500 characters are output schemas. See the [comparison with Playwright MCP](docs/playwright-mcp-comparison.md).
 
 ## Tests
 

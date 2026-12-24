@@ -42,6 +42,8 @@ def test_errors_reach_the_agent() -> None:
             assert stale.is_error and "snapshot" in stale.content[0].text
             bad = await client.call_tool("snapshot", {"depth": 0})
             assert bad.is_error
+            typo = await client.call_tool("snapshot", {"root": "s1e1"})
+            assert typo.is_error and "root_ref" in typo.content[0].text
 
     anyio.run(run)
 

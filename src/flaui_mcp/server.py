@@ -5,11 +5,12 @@ import logging
 import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
-from typing import Annotated, TypeVar
+from typing import Annotated, Any, TypeVar
 
 from mcp.server import MCPServer
-from mcp.server.mcpserver import AcceptedElicitation, Elicit, ElicitationResult, Image, Resolve
-from mcp.types import ToolAnnotations
+from mcp.server.mcpserver import AcceptedElicitation, Context, Elicit, ElicitationResult, Image, Resolve
+from mcp.server.mcpserver.exceptions import ToolError
+from mcp.types import CallToolResult, InputRequiredResult, Tool, ToolAnnotations
 from pydantic import BaseModel, Field
 
 from flaui_mcp import __version__
@@ -40,6 +41,11 @@ INSTRUCTIONS = (
 
 Ref = Annotated[str, Field(description="Element ref from snapshot or find_element.")]
 OptionalRef = Annotated[str, Field(description="Element ref; empty for the window.")]
+Item = Annotated[str, Field(description="Child item name, for lists, combo boxes and tabs.")]
+AutomationId = Annotated[str, Field(description="Exact AutomationId.")]
+Name = Annotated[str, Field(description="Exact name.")]
+ControlTypeName = Annotated[str, Field(description="Control type, e.g. Button or Edit.")]
+Pid = Annotated[int, Field(description="Process id; 0 for the current application.")]
 WindowId = Annotated[int, Field(description="window_id from list_windows; 0 for the current window.")]
 
 _READ = ToolAnnotations(read_only_hint=True, open_world_hint=False)
@@ -51,6 +57,25 @@ class Confirmation(BaseModel):
     """The person's answer before a destructive action."""
 
     confirm: bool = Field(description="Close the application?")
+
+
+class StrictServer(MCPServer):
+    """Rejects arguments a tool does not have; the SDK drops them silently, hiding an agent's mistake."""
+
+    async def list_tools(self) -> list[Tool]:
+        """List tools with closed input schemas."""
+        tools = await super().list_tools()
+        return [t.model_copy(update={"input_schema": {**t.input_schema, "additionalProperties": False}}) for t in tools]
+
+    async def call_tool(
+        self, name: str, arguments: dict[str, Any], context: Context | None = None
+    ) -> CallToolResult | InputRequiredResult:
+        """Check argument names, then call."""
+        schema = next((t.input_schema for t in await super().list_tools() if t.name == name), None)
+        if schema is not None and (unknown := sorted(set(arguments) - set(schema["properties"]))):
+            allowed = ", ".join(schema["properties"]) or "none"
+            raise ToolError(f"Unknown argument {', '.join(unknown)} for {name}. Arguments: {allowed}.")
+        return await super().call_tool(name, arguments, context)
 
 
 class Worker:
@@ -100,9 +125,9 @@ def build_server(worker: Worker, confirm_close: bool = False) -> MCPServer:
     :param worker: Executes calls against the session.
     :param confirm_close: Ask the person, through MCP elicitation, before closing an application.
     """
-    mcp = MCPServer("flaui-mcp", instructions=INSTRUCTIONS, version=__version__)
+    mcp = StrictServer("flaui-mcp", instructions=INSTRUCTIONS, version=__version__)
 
-    @mcp.tool(annotations=_ACT)
+    @mcp.tool(title="Launch app", annotations=_ACT)
     async def launch_app(
         executable: Annotated[str, Field(description="Allowed .exe: absolute path or name on PATH.")],
         arguments: Annotated[list[str] | None, Field(description="Command-line arguments.")] = None,
@@ -110,8 +135,11 @@ def build_server(worker: Worker, confirm_close: bool = False) -> MCPServer:
         """Start an allow-listed application."""
         return await worker.run(lambda s: s.launch(executable, arguments or []))
 
-    @mcp.tool(annotations=_ACT)
-    async def attach_app(process_name: str = "", pid: int = 0) -> AppInfo:
+    @mcp.tool(title="Attach app", annotations=_ACT)
+    async def attach_app(
+        process_name: Annotated[str, Field(description="Executable name, e.g. notepad.exe.")] = "",
+        pid: Annotated[int, Field(description="Process id; use when several match the name.")] = 0,
+    ) -> AppInfo:
         """Use an already running allow-listed application."""
         return await worker.run(lambda s: s.attach(process_name, pid))
 
@@ -121,7 +149,7 @@ def build_server(worker: Worker, confirm_close: bool = False) -> MCPServer:
         target, name = await worker.run(lambda s: s.target_pid(pid))
         return Elicit(f"Allow the agent to close {name} (pid {target})? Unsaved work may be lost.", Confirmation)
 
-    @mcp.tool(annotations=_DESTRUCTIVE)
+    @mcp.tool(title="Close app", annotations=_DESTRUCTIVE)
     async def close_app(
         confirmation: Annotated[ElicitationResult[Confirmation], Resolve(ask_close)],
         pid: Annotated[int, Field(description="0 for the current application.")] = 0,
@@ -132,22 +160,22 @@ def build_server(worker: Worker, confirm_close: bool = False) -> MCPServer:
             raise FlaUIMCPError("The user did not confirm closing the application.")
         return await worker.run(lambda s: s.close(pid, force))
 
-    @mcp.tool(annotations=_READ)
+    @mcp.tool(title="List windows", annotations=_READ)
     async def list_windows() -> list[WindowInfo]:
         """List windows of allowed processes, including popups and dialogs."""
         return await worker.run(lambda s: s.windows())
 
-    @mcp.tool(annotations=_READ, structured_output=False)
+    @mcp.tool(title="Snapshot", annotations=_READ, structured_output=False)
     async def snapshot(
         root_ref: OptionalRef = "",
         window_id: WindowId = 0,
-        depth: Annotated[int, Field(ge=1, le=60)] = 30,
-        include_offscreen: bool = False,
-        interactive_only: bool = False,
-        control_types: list[str] | None = None,
+        depth: Annotated[int, Field(ge=1, le=60, description="Levels below the root.")] = 30,
+        include_offscreen: Annotated[bool, Field(description="Include offscreen elements.")] = False,
+        interactive_only: Annotated[bool, Field(description="Only controls you can act on.")] = False,
+        control_types: Annotated[list[str] | None, Field(description="Only these types, e.g. ['Button'].")] = None,
         name_contains: Annotated[str, Field(description="Match name or AutomationId.")] = "",
-        max_elements: Annotated[int, Field(ge=1, le=2000)] = 300,
-        max_chars: Annotated[int, Field(ge=500, le=100000)] = 16000,
+        max_elements: Annotated[int, Field(ge=1, le=2000, description="Element cap.")] = 300,
+        max_chars: Annotated[int, Field(ge=500, le=100000, description="Character cap.")] = 16000,
     ) -> str:
         """Show the element tree with refs. Replaces all earlier refs."""
         options = SnapshotOptions(
@@ -161,41 +189,43 @@ def build_server(worker: Worker, confirm_close: bool = False) -> MCPServer:
         )
         return await worker.run(lambda s: s.snapshot(root_ref, window_id, options))
 
-    @mcp.tool(annotations=_READ)
+    @mcp.tool(title="Find element", annotations=_READ)
     async def find_element(
-        automation_id: str = "",
-        name: str = "",
-        control_type: str = "",
-        xpath: str = "",
+        automation_id: AutomationId = "",
+        name: Name = "",
+        control_type: ControlTypeName = "",
+        xpath: Annotated[str, Field(description="XPath from the root; used alone.")] = "",
         root_ref: OptionalRef = "",
         window_id: WindowId = 0,
-        limit: Annotated[int, Field(ge=1, le=50)] = 10,
+        limit: Annotated[int, Field(ge=1, le=50, description="Most matches to return.")] = 10,
     ) -> FindResult:
         """Find elements and get refs without a full snapshot."""
         locator = Locator(automation_id=automation_id, name=name, control_type=control_type, xpath=xpath)
         return await worker.run(lambda s: s.find(locator, root_ref, window_id, limit))
 
-    @mcp.tool(annotations=_ACT)
+    @mcp.tool(title="Click", annotations=_ACT)
     async def click(ref: Ref) -> ActionResult:
         """Left-click with the real mouse."""
         return await worker.run(lambda s: s.click(ref, "left"))
 
-    @mcp.tool(annotations=_ACT)
+    @mcp.tool(title="Double click", annotations=_ACT)
     async def double_click(ref: Ref) -> ActionResult:
         """Double-click with the real mouse."""
         return await worker.run(lambda s: s.click(ref, "double"))
 
-    @mcp.tool(annotations=_ACT)
+    @mcp.tool(title="Right click", annotations=_ACT)
     async def right_click(ref: Ref) -> ActionResult:
         """Right-click with the real mouse."""
         return await worker.run(lambda s: s.click(ref, "right"))
 
-    @mcp.tool(annotations=_ACT)
-    async def type_text(text: str, ref: OptionalRef = "") -> ActionResult:
+    @mcp.tool(title="Type text", annotations=_ACT)
+    async def type_text(
+        text: Annotated[str, Field(description="Text to type; \\n presses Enter.")], ref: OptionalRef = ""
+    ) -> ActionResult:
         """Type with the real keyboard, into ref or the focused element."""
         return await worker.run(lambda s: s.type_text(text, ref))
 
-    @mcp.tool(annotations=_ACT)
+    @mcp.tool(title="Press keys", annotations=_ACT)
     async def press_keys(
         keys: Annotated[list[str], Field(description="Chords in order, e.g. ['ctrl+a', 'delete'].")],
         ref: OptionalRef = "",
@@ -203,49 +233,49 @@ def build_server(worker: Worker, confirm_close: bool = False) -> MCPServer:
         """Press keys with the real keyboard."""
         return await worker.run(lambda s: s.press_keys(keys, ref))
 
-    @mcp.tool(annotations=_ACT)
+    @mcp.tool(title="Select", annotations=_ACT)
     async def select(
         ref: Ref,
-        item: Annotated[str, Field(description="Child item name, for lists, combo boxes and tabs.")] = "",
+        item: Item = "",
     ) -> ActionResult:
         """Select an element or one of its items."""
         return await worker.run(lambda s: s.select(ref, item))
 
-    @mcp.tool(annotations=_ACT)
+    @mcp.tool(title="Toggle", annotations=_ACT)
     async def toggle(ref: Ref) -> ActionResult:
         """Toggle a checkbox or toggle button."""
         return await worker.run(lambda s: s.toggle(ref))
 
-    @mcp.tool(annotations=_ACT)
+    @mcp.tool(title="Invoke", annotations=_ACT)
     async def invoke(ref: Ref) -> ActionResult:
         """Press a button or menu item without the mouse."""
         return await worker.run(lambda s: s.invoke(ref))
 
-    @mcp.tool(annotations=_ACT)
-    async def set_value(ref: Ref, value: str) -> ActionResult:
+    @mcp.tool(title="Set value", annotations=_ACT)
+    async def set_value(ref: Ref, value: Annotated[str, Field(description="New text or number.")]) -> ActionResult:
         """Set a text box, slider or spinner value without the keyboard."""
         return await worker.run(lambda s: s.set_value(ref, value))
 
-    @mcp.tool(annotations=_READ)
+    @mcp.tool(title="Get properties", annotations=_READ)
     async def get_properties(ref: Ref) -> ElementProperties:
         """Get one element's details, value and supported patterns."""
         return await worker.run(lambda s: s.properties(ref))
 
-    @mcp.tool(annotations=_READ, structured_output=False)
+    @mcp.tool(title="Screenshot", annotations=_READ, structured_output=False)
     async def screenshot(ref: OptionalRef = "", window_id: WindowId = 0) -> Image:
         """PNG of one window or element. Popups are separate windows."""
         data = await worker.run(lambda s: s.screenshot(ref, window_id))
         return Image(data=data, format="png")
 
-    @mcp.tool(annotations=_READ)
+    @mcp.tool(title="Wait for", annotations=_READ)
     async def wait_for(
-        condition: Condition,
+        condition: Annotated[Condition, Field(description="What to wait for.")],
         ref: OptionalRef = "",
-        automation_id: str = "",
-        name: str = "",
-        control_type: str = "",
+        automation_id: AutomationId = "",
+        name: Name = "",
+        control_type: ControlTypeName = "",
         expected: Annotated[str, Field(description="For name_contains and value_equals.")] = "",
-        timeout_seconds: Annotated[float, Field(ge=0, le=60)] = 10,
+        timeout_seconds: Annotated[float, Field(ge=0, le=60, description="Give up after this long.")] = 10,
         window_id: WindowId = 0,
     ) -> ActionResult:
         """Wait until an element meets a condition."""

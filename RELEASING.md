@@ -23,6 +23,18 @@ There is no Azure pipeline: GitHub Actions covers lint, tests and packaging, and
 3. **AppVeyor.** Add the project for the repository; it reads `.appveyor.yml`. Turn on "Rolling builds".
 4. **Branch protection** (optional): require the `CI` jobs and `continuous-integration/appveyor/pr` on `main`.
 
+## Publish the plugins and marketplaces (no PyPI needed)
+
+The repository itself is both marketplaces (`.claude-plugin/marketplace.json`, `.agents/plugins/marketplace.json`).
+The plugins start the server from the tag `v0.1.0`, so after step 1:
+
+- `git tag v0.1.0` and `git push origin v0.1.0`.
+- Make the repository public (or give users access); `uvx` and both marketplaces clone it.
+- In a clean profile, run the install commands from the README and call `list_windows`.
+
+Listing in a vendor-run directory is separate and optional: submit through Anthropic's or OpenAI's current
+plugin submission form. Nothing here has been submitted.
+
 ## Before the first upload (after the wrapper's v1.0.0 is on PyPI)
 
 Publishing is blocked until this is done. `[tool.uv.sources]` is not written into wheel metadata, so PyPI would
@@ -46,8 +58,14 @@ No secrets or API tokens are needed.
 
 ## Releasing a version
 
-1. Set `version` in `pyproject.toml` (and `__version__`), run `uv lock`, merge to `main`.
+1. Set `version` in `pyproject.toml`, `__version__`, both `plugin.json` files and the `@v` pin in
+   `plugin.json` / `codex.mcp.json` (`tests/unit/test_plugin.py` checks they agree). Run `uv lock`, merge to `main`.
 2. Run **Actions > Draft stable release** with the version.
 3. Review the draft under Releases and click **Publish release**.
+
+After the first PyPI release, change the two plugin server commands to `uvx flaui-mcp@<version>`.
+
+The name `flaui-mcp` was unclaimed on PyPI on 2026-12-24; step 6 (pending publisher) does not reserve it, so
+upload soon after registering.
 
 To retry an upload, run **Publish to PyPI** by hand with the tag.

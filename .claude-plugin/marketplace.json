@@ -1,0 +1,15 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "flaui-mcp",
+  "description": "FlaUI MCP server and skills for Windows desktop automation.",
+  "owner": { "name": "Amruth VVKP", "url": "https://github.com/amruthvvkp" },
+  "plugins": [
+    {
+      "name": "flaui-mcp",
+      "source": "./plugins/flaui-mcp",
+      "description": "Drive and test Windows desktop apps through the flaui-mcp server, with setup, control and testing skills.",
+      "category": "testing",
+      "tags": ["windows", "ui-automation", "flaui", "mcp", "computer-use"]
+    }
+  ]
+}

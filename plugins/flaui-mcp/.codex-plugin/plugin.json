@@ -1,0 +1,22 @@
+{
+  "name": "flaui-mcp",
+  "version": "0.1.0",
+  "description": "Drive and test Windows desktop apps through the flaui-mcp server, with setup, control and testing skills.",
+  "author": { "name": "Amruth VVKP", "url": "https://github.com/amruthvvkp" },
+  "homepage": "https://github.com/amruthvvkp/flaui-mcp",
+  "repository": "https://github.com/amruthvvkp/flaui-mcp",
+  "license": "MIT",
+  "keywords": ["windows", "ui-automation", "flaui", "mcp", "computer-use", "testing"],
+  "skills": "./skills/",
+  "mcpServers": "./codex.mcp.json",
+  "interface": {
+    "displayName": "FlaUI MCP",
+    "shortDescription": "Drive and test Windows desktop apps",
+    "longDescription": "An MCP server for Windows desktop applications with a process allow-list, plus skills for setting it up, driving apps and testing them.",
+    "developerName": "Amruth VVKP",
+    "category": "Developer Tools",
+    "capabilities": ["Read", "Write"],
+    "websiteURL": "https://github.com/amruthvvkp/flaui-mcp",
+    "defaultPrompt": ["Launch my Windows app and check that the form saves what I type"]
+  }
+}
