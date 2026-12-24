@@ -67,6 +67,16 @@ def test_select(harness: Harness) -> None:
     harness.ok("select", ref=tab, item="Simple Controls")
 
 
+def test_select_combo_item(harness: Harness) -> None:
+    """A combo box item is selected by name."""
+    combo = harness.ref("NonEditableCombo")
+    if (harness.app, harness.backend) == ("winforms", "uia2"):
+        assert "No selectable item" in harness.refused("select", ref=combo, item="Item 2")
+        pytest.skip("WinForms combo boxes expose no items over UIA2; only the refusal is checked.")
+    harness.ok("select", ref=combo, item="Item 2")
+    assert 'value="Item 2"' in harness.line(harness.snapshot(), "#NonEditableCombo")
+
+
 def test_invoke(harness: Harness) -> None:
     """A button is pressed without the mouse."""
     if harness.app == "wpf":

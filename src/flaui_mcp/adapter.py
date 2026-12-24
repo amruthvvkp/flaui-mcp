@@ -5,6 +5,7 @@ Every function must run on the single UI Automation thread.
 
 import logging
 import subprocess
+import time
 from typing import Any
 
 from flaui.lib.pythonnet_bridge import setup_pythonnet_bridge
@@ -164,6 +165,9 @@ class Backend:
                 elif (p := patterns.Value.PatternOrDefault) and (text := str(_value(p.Value, ""))):
                     short = " ".join(text.split())[:60].replace('"', "'")
                     states.append(f'value="{short}"')
+            if control == "ComboBox" and not any(s.startswith("value=") for s in states):
+                if (p := patterns.Selection.PatternOrDefault) and (chosen := list(_value(p.Selection, []))):
+                    states.append(f'value="{_value(chosen[0].Properties.Name, "")}"')
             if control in ("Slider", "ProgressBar", "Spinner") and (p := patterns.RangeValue.PatternOrDefault):
                 states.append(f"value={_value(p.Value, 0):g}")
         except Exception:
@@ -260,8 +264,12 @@ class Backend:
         if item:
             if container:
                 container.Expand()
-                Wait.until_input_is_processed()
-            matches = list(element.find_all_descendants(self.automation.cf.by_name(item)))
+            # Drop-down items appear a moment after expanding.
+            deadline = time.monotonic() + (2 if container else 0)
+            while not (matches := list(element.find_all_descendants(self.automation.cf.by_name(item)))):
+                if time.monotonic() >= deadline:
+                    break
+                time.sleep(0.05)
             selectable = [m for m in matches if _pattern(m, "SelectionItem")]
             # A match may be the text inside the item; its parent is then the selectable one.
             selectable += [p for m in matches if (p := self.parent(m)) and _pattern(p, "SelectionItem")]
