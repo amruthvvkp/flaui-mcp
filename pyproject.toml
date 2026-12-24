@@ -1,0 +1,55 @@
+[project]
+name = "flaui-mcp"
+version = "0.1.0"
+description = "MCP server that lets AI agents drive Windows desktop applications through FlaUI."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.11,<3.16"
+authors = [{ name = "Amruth VVKP", email = "amruthvvkp@gmail.com" }]
+dependencies = [
+  "flaui-uiautomation-wrapper",
+  "mcp>=2.4,<3",
+  "pydantic>=2.10.6",
+]
+
+[project.scripts]
+flaui-mcp = "flaui_mcp.__main__:main"
+
+[dependency-groups]
+dev = ["anyio>=4", "pytest>=9", "pytest-timeout>=2.4", "ruff>=0.17", "ty>=0.0.110"]
+
+[build-system]
+requires = ["uv_build>=0.8.3,<0.14"]
+build-backend = "uv_build"
+
+[tool.uv.sources]
+# Commit of wrapper PR #188 (final snake_case names). Move to the PyPI release at v1.0.0.
+flaui-uiautomation-wrapper = { git = "https://github.com/amruthvvkp/flaui-uiautomation-wrapper", rev = "d1820ba83c8d5a84f2b92c4d931c7e65d699c7cb" }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["tests/unit"]
+addopts = "-ra -q -p no:faulthandler"
+timeout = 120
+timeout_method = "thread"
+markers = ["real_input: sends real mouse or keyboard input and takes over the desktop"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "B", "I", "UP"]
+ignore = ["E501"]
+
+[tool.ty.environment]
+python-version = "3.11"
+
+[tool.ty.src]
+include = ["src"]
+
+[tool.ty.rules]
+# PythonNet loads the FlaUI and System namespaces at runtime, so a static checker cannot see them.
+import-not-found = "ignore"
+missing-attribute = "ignore"
