@@ -94,6 +94,13 @@ class ElementProperties(BaseModel):
     process: str
 
 
+def _same_number(left: str, right: str) -> bool:
+    try:
+        return float(left) == float(right)
+    except ValueError:
+        return False
+
+
 class Session:
     """Refs, launched applications and the checks in front of every action."""
 
@@ -367,8 +374,17 @@ class Session:
     def set_value(self, ref: str, value: str) -> ActionResult:
         """Set a value."""
         element, label = self._act(ref)
-        self.backend.set_value(element, value[:MAX_TEXT])
-        return self._done(f"Set {label}.")
+        if len(value) > MAX_TEXT:
+            raise FlaUIMCPError(f"Value must be at most {MAX_TEXT} characters.")
+        before = self.system.foreground_window()
+        self.backend.set_value(element, value)
+        now = self.backend.value(element)
+        result = self._done(f"Set {label}." if now is None else f"Set {label}; value is now {clip(now)!r}.", before)
+        if now is not None and now != value and not _same_number(now, value):
+            result.warning = (
+                "The control reports a different value than requested. It may use another scale, such as percent."
+            )
+        return result
 
     # -- real input -----------------------------------------------------------
 

@@ -278,10 +278,8 @@ class Backend:
         return item or self.info(target).name
 
     def set_value(self, element: AutomationElement, value: str) -> None:
-        """Set a text or numeric value through a UIA pattern."""
-        if (pattern := _pattern(element, "Value")) and not _value(pattern.IsReadOnly, True):
-            pattern.SetValue(value)
-            return
+        """Set a numeric or text value through a UIA pattern."""
+        # RangeValue first: for sliders, the Value pattern of the same element may mean a percentage.
         if (pattern := _pattern(element, "RangeValue")) and not _value(pattern.IsReadOnly, True):
             try:
                 number = float(value)
@@ -291,6 +289,9 @@ class Backend:
             if not low <= number <= high:
                 raise FlaUIMCPError(f"Value must be between {low:g} and {high:g}.")
             pattern.SetValue(number)
+            return
+        if (pattern := _pattern(element, "Value")) and not _value(pattern.IsReadOnly, True):
+            pattern.SetValue(value)
             return
         raise UnsupportedActionError("This element has no writable value. Try type_text.")
 
