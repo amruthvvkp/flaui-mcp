@@ -1,0 +1,23 @@
+# FlaUI MCP
+
+> MCP server that lets AI agents drive Windows desktop applications
+
+## Documentation
+
+- [Overview](<https://mcp.pyflaui.dev/dev/authoring/index.md>)
+- [Planned workflow](<https://mcp.pyflaui.dev/dev/authoring/workflow/index.md>)
+- [Write tests today](<https://mcp.pyflaui.dev/dev/authoring/write-tests-today/index.md>)
+- [Changelog](<https://mcp.pyflaui.dev/dev/changelog/index.md>)
+- [Set up your client](<https://mcp.pyflaui.dev/dev/clients/index.md>)
+- [Contributing](<https://mcp.pyflaui.dev/dev/contributing/index.md>)
+- [Examples](<https://mcp.pyflaui.dev/dev/control/examples/index.md>)
+- [How it works](<https://mcp.pyflaui.dev/dev/control/how-it-works/index.md>)
+- [Overview](<https://mcp.pyflaui.dev/dev/control/index.md>)
+- [Tools](<https://mcp.pyflaui.dev/dev/control/tools/index.md>)
+- [Troubleshooting](<https://mcp.pyflaui.dev/dev/control/troubleshooting/index.md>)
+- [Home](<https://mcp.pyflaui.dev/dev/index.md>)
+- [Install](<https://mcp.pyflaui.dev/dev/install/index.md>)
+- [Measurements](<https://mcp.pyflaui.dev/dev/measurements/index.md>)
+- [Options](<https://mcp.pyflaui.dev/dev/options/index.md>)
+- [Compared with Playwright MCP](<https://mcp.pyflaui.dev/dev/playwright-mcp-comparison/index.md>)
+- [Safety](<https://mcp.pyflaui.dev/dev/safety/index.md>)

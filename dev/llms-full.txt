@@ -1,0 +1,949 @@
+# FlaUI MCP
+
+> MCP server that lets AI agents drive Windows desktop applications.
+
+---
+
+<!-- Home: https://mcp.pyflaui.dev/latest/ -->
+
+# FlaUI MCP
+
+![FlaUI MCP logo](logo.png)
+
+FlaUI MCP is a server that lets AI agents work with Windows desktop applications. It speaks the
+[Model Context Protocol](https://modelcontextprotocol.io/), so it works with Claude Code, Codex, VS Code and other
+clients, and it is built on [FlaUI for Python](https://pyflaui.dev/).
+
+An agent reads an application as a short text tree instead of guessing from pixels:
+
+```text
+- Window "FlaUI WPF Test App" [s1e1]
+  - Tab [s1e12]
+    - TabItem "Simple Controls" [s1e13]
+      - Edit #TextBox [s1e15] (value="Test TextBox")
+      - CheckBox "Test Checkbox" #SimpleCheckBox [s1e23] (unchecked)
+```
+
+It then acts on a ref such as `s1e23`, and the result says what changed.
+
+## Two profiles
+
+<div class="grid cards" markdown>
+<div markdown>
+
+### Standard Core
+
+General computer control: launch or attach to an application, read it, act on it, wait and take screenshots.
+
+**Works today.** [Start here](control/index.md)
+
+</div>
+<div markdown>
+
+### Test Authoring
+
+For test teams: explore an application, build name maps, and write, repair and port test suites.
+
+**Planned.** [See what is coming](authoring/index.md)
+
+</div>
+</div>
+
+## Why use it
+
+- **Small output.** A snapshot of the test application's first tab is about 2,500 characters. After an action you get
+  only the changes.
+- **Safe by default.** Nothing can be read or controlled until you allow it. See [Safety](safety.md).
+- **Polite.** Most actions use UI Automation patterns, so your mouse and keyboard stay yours.
+- **Clear approval prompts.** Each action names its target, and is refused if the real element does not match.
+
+## Status
+
+Version 0.1.0 is a preview and is not on PyPI yet; [install it from GitHub](install.md). It is tested on a WinForms and
+a WPF test application over UIA2 and UIA3. It has not been tested on other applications, and the tools that use the
+real mouse and keyboard still need a full test on a real desktop.
+
+---
+
+<!-- Install: https://mcp.pyflaui.dev/latest/install/ -->
+
+# Install
+
+You need Windows, [uv](https://docs.astral.sh/uv/) and git. uv gets Python for you; versions 3.11 to 3.15 work.
+The desktop must be unlocked while an agent works.
+
+## Check that it runs
+
+```powershell
+uvx --from git+https://github.com/amruthvvkp/flaui-mcp flaui-mcp --version
+```
+
+FlaUI MCP is not on PyPI yet, so this installs it from GitHub. Once it is published, `uvx flaui-mcp` will be enough.
+
+Next, [set up your client](clients.md). You never start the server yourself: your client does.
+
+## Profiles
+
+| Profile | Install | Status |
+|---|---|---|
+| [Standard Core](control/index.md) | The command above | Works |
+| [Test Authoring](authoring/index.md) | Will be an optional extra, `flaui-mcp[authoring]` | Planned |
+
+## From a checkout
+
+To change the server, or to stay on one version:
+
+```powershell
+git clone https://github.com/amruthvvkp/flaui-mcp
+```
+
+```powershell
+uv run --directory flaui-mcp flaui-mcp --version
+```
+
+---
+
+<!-- Set up your client: https://mcp.pyflaui.dev/latest/clients/ -->
+
+# Set up your client
+
+Every client starts the same command. Replace `C:/path/to/YourApp.exe` with the application you want to allow; nothing
+else can be read or controlled. Repeat `--allow-process` for more applications.
+
+=== "Claude Code"
+
+    ```powershell
+    claude mcp add flaui -- uvx --from git+https://github.com/amruthvvkp/flaui-mcp flaui-mcp --allow-process C:/path/to/YourApp.exe
+    ```
+
+    To share it with your team, put this in `.mcp.json` in your project:
+
+    ```json
+    {
+      "mcpServers": {
+        "flaui": {
+          "command": "uvx",
+          "args": ["--from", "git+https://github.com/amruthvvkp/flaui-mcp", "flaui-mcp", "--allow-process", "C:/path/to/YourApp.exe"]
+        }
+      }
+    }
+    ```
+
+=== "Codex"
+
+    ```powershell
+    codex mcp add flaui -- uvx --from git+https://github.com/amruthvvkp/flaui-mcp flaui-mcp --allow-process C:/path/to/YourApp.exe
+    ```
+
+=== "Claude Desktop"
+
+    Add this to `claude_desktop_config.json`, then restart Claude Desktop:
+
+    ```json
+    {
+      "mcpServers": {
+        "flaui": {
+          "command": "uvx",
+          "args": ["--from", "git+https://github.com/amruthvvkp/flaui-mcp", "flaui-mcp", "--allow-process", "C:/path/to/YourApp.exe"]
+        }
+      }
+    }
+    ```
+
+=== "VS Code"
+
+    Add this to `.vscode/mcp.json`. The key is `servers`, not `mcpServers`:
+
+    ```json
+    {
+      "servers": {
+        "flaui": {
+          "type": "stdio",
+          "command": "uvx",
+          "args": ["--from", "git+https://github.com/amruthvvkp/flaui-mcp", "flaui-mcp", "--allow-process", "C:/path/to/YourApp.exe"]
+        }
+      }
+    }
+    ```
+
+These follow each client's documented format. A clean install in each client has not been tested yet
+([issue 16](https://github.com/amruthvvkp/flaui-mcp/issues/16)).
+
+## Try it
+
+Ask your agent:
+
+> List the windows you can see with flaui, then open C:/path/to/YourApp.exe and describe its main window.
+
+If something is refused or missing, see [Troubleshooting](control/troubleshooting.md).
+
+---
+
+<!-- Options: https://mcp.pyflaui.dev/latest/options/ -->
+
+# Options
+
+| Option | Meaning |
+|---|---|
+| `--allow-process EXE` | Executable name or full path that may be launched, read and controlled. Repeatable. |
+| `--backend uia3` | UI Automation version: `uia3` (default) or `uia2`. |
+| `--profile control` | Standard Core, the default and the only profile for now. |
+| `--no-changes` | Do not report what changed after actions. |
+| `--confirm-close` | Ask you before `close_app`. Clients that cannot ask get a refusal. |
+| `--log-level INFO` | `DEBUG`, `INFO`, `WARNING` (default) or `ERROR`. Logs go to stderr. |
+| `--version` | Print the version. |
+
+`FLAUI_MCP_ALLOW_PROCESS` adds to the allowed applications. Separate them with semicolons:
+
+```powershell
+$env:FLAUI_MCP_ALLOW_PROCESS = "C:\path\to\First.exe;C:\path\to\Second.exe"
+```
+
+## UIA2 or UIA3
+
+`uia3` suits WPF and modern applications. Try `uia2` when a WinForms or older application shows missing values or wrong
+types. The library's guide has [more on the difference](https://pyflaui.dev/latest/uia2-uia3/).
+
+---
+
+<!-- Overview: https://mcp.pyflaui.dev/latest/control/ -->
+
+# Standard Core
+
+Standard Core is general computer control for any AI agent, and the default profile (`--profile control`). It has 21
+tools, listed in the [tool reference](tools.md).
+
+| You want to | Tools |
+|---|---|
+| Open or pick up an application | `launch_app`, `attach_app`, `close_app`, `list_windows` |
+| Read it | `snapshot`, `find_element`, `get_properties`, `screenshot` |
+| Act without the mouse or keyboard | `invoke`, `toggle`, `select`, `set_value`, `scroll` |
+| Act with the real mouse or keyboard | `click`, `double_click`, `right_click`, `hover`, `drag`, `type_text`, `press_keys` |
+| Wait for something | `wait_for` |
+
+## Where to go next
+
+1. [How it works](how-it-works.md): snapshots, refs and change reports.
+2. [Examples](examples.md): a complete run you can try.
+3. [Safety](../safety.md): what is protected and what is not.
+
+Do you want a repeatable test suite rather than a one-off task? See [Test Authoring](../authoring/index.md).
+
+---
+
+<!-- How it works: https://mcp.pyflaui.dev/latest/control/how-it-works/ -->
+
+# How it works
+
+An agent repeats three steps: read, act, check what changed.
+
+## Read: snapshots and refs
+
+```text
+snapshot s1 | window "FlaUI WPF Test App" (id 9569150, WpfApplication.exe) | 52 elements
+- Window "FlaUI WPF Test App" [s1e1]
+  - Tab [s1e12]
+    - TabItem "Simple Controls" [s1e13]
+      - Edit #TextBox [s1e15] (value="Test TextBox")
+      - CheckBox "Test Checkbox" #SimpleCheckBox [s1e23] (unchecked)
+```
+
+Each line has the control type, the name, the AutomationId after `#`, the ref in brackets and the state.
+
+- Refs belong to one snapshot. `snapshot` replaces them all; `find_element` and actions add to the current ones.
+- An old, unknown or vanished ref returns an error that says to take a new snapshot.
+- Offscreen elements, unnamed layout panes and labels that repeat their parent's name are left out.
+
+Output stops at 300 elements or 16,000 characters. It then ends with a `CUT:` line that says how much is missing. Narrow
+it with `root_ref`, `depth`, `interactive_only`, `control_types` or `name_contains`.
+
+## Act: name the target
+
+Action tools take a `ref` and an `element`, the type and name as the snapshot shows them: `Button "Save"`, or
+`Edit #TextBox` when there is no name. Your client shows it when it asks for approval, and the server does nothing if it
+does not match the real element.
+
+Prefer `invoke`, `toggle`, `select` and `set_value`. They work through UI Automation, so they do not move your pointer
+and the window can be behind others. The real mouse and keyboard tools need the application in front.
+
+## Check: what changed
+
+Every action reports what changed in its window, so a new snapshot is rarely needed:
+
+```text
+~ CheckBox "Test Checkbox" #SimpleCheckBox [s1e23] (checked)
+```
+
+`~` changed, `+` appeared, `-` disappeared. Elements keep their refs. The list is cut at 40 lines or 3,000 characters and
+says how many changes are missing. `--no-changes` turns it off.
+
+Use `wait_for` when the application needs time. It can wait for an element to exist or not, to be enabled or disabled, to
+be checked or unchecked, or to have a given name or value.
+
+## Popups and dialogs
+
+Menus, drop-downs and dialogs can be separate windows. Call `list_windows`, then pass the `window_id` to `snapshot`.
+
+---
+
+<!-- Tools: https://mcp.pyflaui.dev/latest/control/tools/ -->
+
+# Tools
+
+Every tool of Standard Core (`--profile control`), generated from the server. "Real input" tools move the pointer or type, so the
+application must be in front. The others work through UI Automation patterns.
+
+Action tools take `ref`, from `snapshot` or `find_element`, and `element`, the element's type and name as the snapshot
+shows them. See [How it works](how-it-works.md).
+
+| Tool | What it does | Kind |
+|---|---|---|
+| [`launch_app`](#launch_app) | Start an allow-listed application. | Acts |
+| [`attach_app`](#attach_app) | Use an already running allow-listed application. | Acts |
+| [`close_app`](#close_app) | Close an application. | Closes the application |
+| [`list_windows`](#list_windows) | List windows of allowed processes, including popups and dialogs. | Reads |
+| [`snapshot`](#snapshot) | Show the element tree with refs. Replaces all earlier refs. | Reads |
+| [`find_element`](#find_element) | Find elements and get refs without a full snapshot. | Reads |
+| [`click`](#click) | Left-click with the real mouse. | Real input |
+| [`double_click`](#double_click) | Double-click with the real mouse. | Real input |
+| [`right_click`](#right_click) | Right-click with the real mouse. | Real input |
+| [`hover`](#hover) | Move the real mouse over an element. | Real input |
+| [`drag`](#drag) | Drag one element onto another with the real mouse. | Real input |
+| [`scroll`](#scroll) | Scroll by pattern, or the mouse wheel if none. | Real input only without a pattern |
+| [`type_text`](#type_text) | Type with the real keyboard, into ref or the focused element. | Real input |
+| [`press_keys`](#press_keys) | Press keys with the real keyboard. | Real input |
+| [`select`](#select) | Select an element or one of its items. | Acts |
+| [`toggle`](#toggle) | Toggle a checkbox or toggle button. | Acts |
+| [`invoke`](#invoke) | Press a button or menu item without the mouse. | Acts |
+| [`set_value`](#set_value) | Set a text box, slider or spinner value without the keyboard. | Acts |
+| [`get_properties`](#get_properties) | Get one element's details, value and supported patterns. | Reads |
+| [`screenshot`](#screenshot) | PNG of one window or element. Popups are separate windows. | Reads |
+| [`wait_for`](#wait_for) | Wait until an element meets a condition. | Reads |
+
+## `launch_app` { #launch_app }
+
+Start an allow-listed application.
+
+| Argument | Type | Default | Description |
+|---|---|---|---|
+| `executable` | text | **required** | Allowed .exe: absolute path or name on PATH. |
+| `arguments` | list of text |  | Command-line arguments. |
+
+## `attach_app` { #attach_app }
+
+Use an already running allow-listed application.
+
+| Argument | Type | Default | Description |
+|---|---|---|---|
+| `process_name` | text |  | Executable name, e.g. notepad.exe. |
+| `pid` | whole number | `0` | Process id; use when several match the name. |
+
+## `close_app` { #close_app }
+
+Close an application.
+
+| Argument | Type | Default | Description |
+|---|---|---|---|
+| `pid` | whole number | `0` | 0 for the current application. |
+| `force` | true/false | `false` | Kill it if it does not close. |
+
+## `list_windows` { #list_windows }
+
+List windows of allowed processes, including popups and dialogs.
+
+No arguments.
+
+## `snapshot` { #snapshot }
+
+Show the element tree with refs. Replaces all earlier refs.
+
+| Argument | Type | Default | Description |
+|---|---|---|---|
+| `root_ref` | text |  | Element ref; empty for the window. |
+| `window_id` | whole number | `0` | window_id from list_windows; 0 for the current window. |
+| `depth` | whole number, 1 to 60 | `30` | Levels below the root. |
+| `include_offscreen` | true/false | `false` | Include offscreen elements. |
+| `interactive_only` | true/false | `false` | Only controls you can act on. |
+| `control_types` | list of text |  | Only these types, e.g. ['Button']. |
+| `name_contains` | text |  | Match name or AutomationId. |
+| `max_elements` | whole number, 1 to 2000 | `300` | Element cap. |
+| `max_chars` | whole number, 500 to 100000 | `16000` | Character cap. |
+
+## `find_element` { #find_element }
+
+Find elements and get refs without a full snapshot.
+
+| Argument | Type | Default | Description |
+|---|---|---|---|
+| `automation_id` | text |  | Exact AutomationId. |
+| `name` | text |  | Exact name. |
+| `control_type` | text |  | Control type, e.g. Button or Edit. |
+| `xpath` | text |  | XPath from the root; used alone. |
+| `root_ref` | text |  | Element ref; empty for the window. |
+| `window_id` | whole number | `0` | window_id from list_windows; 0 for the current window. |
+| `limit` | whole number, 1 to 50 | `10` | Most matches to return. |
+
+## `click` { #click }
+
+Left-click with the real mouse.
+
+| Argument | Type | Default | Description |
+|---|---|---|---|
+| `element` | text | **required** | ref as the snapshot shows it, e.g. Button "Save". Must match. |
+| `ref` | text | **required** | Element ref from snapshot or find_element. |
+
+## `double_click` { #double_click }
+
+Double-click with the real mouse.
+
+| Argument | Type | Default | Description |
+|---|---|---|---|
+| `element` | text | **required** | ref as the snapshot shows it, e.g. Button "Save". Must match. |
+| `ref` | text | **required** | Element ref from snapshot or find_element. |
+
+## `right_click` { #right_click }
+
+Right-click with the real mouse.
+
+| Argument | Type | Default | Description |
+|---|---|---|---|
+| `element` | text | **required** | ref as the snapshot shows it, e.g. Button "Save". Must match. |
+| `ref` | text | **required** | Element ref from snapshot or find_element. |
+
+## `hover` { #hover }
+
+Move the real mouse over an element.
+
+| Argument | Type | Default | Description |
+|---|---|---|---|
+| `element` | text | **required** | ref as the snapshot shows it, e.g. Button "Save". Must match. |
+| `ref` | text | **required** | Element ref from snapshot or find_element. |
+
+## `drag` { #drag }
+
+Drag one element onto another with the real mouse.
+
+| Argument | Type | Default | Description |
+|---|---|---|---|
+| `element` | text | **required** | ref as the snapshot shows it, e.g. Button "Save". Must match. |
+| `ref` | text | **required** | Element ref from snapshot or find_element. |
+| `to_element` | text | **required** | Type and name of the drop target. Must match to_ref. |
+| `to_ref` | text | **required** | Ref of the drop target. |
+
+## `scroll` { #scroll }
+
+Scroll by pattern, or the mouse wheel if none.
+
+| Argument | Type | Default | Description |
+|---|---|---|---|
+| `element` | text | **required** | ref as the snapshot shows it, e.g. Button "Save". Must match. |
+| `ref` | text | **required** | Element ref from snapshot or find_element. |
+| `direction` | `up`, `down`, `left`, `right`, `into_view` | `down` | Where to scroll; into_view reveals ref itself. |
+| `amount` | whole number, 1 to 20 | `1` | Pages. |
+
+## `type_text` { #type_text }
+
+Type with the real keyboard, into ref or the focused element.
+
+| Argument | Type | Default | Description |
+|---|---|---|---|
+| `text` | text | **required** | Text to type; \n presses Enter. |
+| `element` | text |  | Required with ref: its type and name, e.g. Edit #TextBox. |
+| `ref` | text |  | Element ref; empty for the window. |
+
+## `press_keys` { #press_keys }
+
+Press keys with the real keyboard.
+
+| Argument | Type | Default | Description |
+|---|---|---|---|
+| `keys` | list of text | **required** | Chords in order, e.g. ['ctrl+a', 'delete']. |
+| `element` | text |  | Required with ref: its type and name, e.g. Edit #TextBox. |
+| `ref` | text |  | Element ref; empty for the window. |
+
+## `select` { #select }
+
+Select an element or one of its items.
+
+| Argument | Type | Default | Description |
+|---|---|---|---|
+| `element` | text | **required** | ref as the snapshot shows it, e.g. Button "Save". Must match. |
+| `ref` | text | **required** | Element ref from snapshot or find_element. |
+| `item` | text |  | Child item name, for lists, combo boxes and tabs. |
+
+## `toggle` { #toggle }
+
+Toggle a checkbox or toggle button.
+
+| Argument | Type | Default | Description |
+|---|---|---|---|
+| `element` | text | **required** | ref as the snapshot shows it, e.g. Button "Save". Must match. |
+| `ref` | text | **required** | Element ref from snapshot or find_element. |
+
+## `invoke` { #invoke }
+
+Press a button or menu item without the mouse.
+
+| Argument | Type | Default | Description |
+|---|---|---|---|
+| `element` | text | **required** | ref as the snapshot shows it, e.g. Button "Save". Must match. |
+| `ref` | text | **required** | Element ref from snapshot or find_element. |
+
+## `set_value` { #set_value }
+
+Set a text box, slider or spinner value without the keyboard.
+
+| Argument | Type | Default | Description |
+|---|---|---|---|
+| `element` | text | **required** | ref as the snapshot shows it, e.g. Button "Save". Must match. |
+| `ref` | text | **required** | Element ref from snapshot or find_element. |
+| `value` | text | **required** | New text or number. |
+
+## `get_properties` { #get_properties }
+
+Get one element's details, value and supported patterns.
+
+| Argument | Type | Default | Description |
+|---|---|---|---|
+| `ref` | text | **required** | Element ref from snapshot or find_element. |
+
+## `screenshot` { #screenshot }
+
+PNG of one window or element. Popups are separate windows.
+
+| Argument | Type | Default | Description |
+|---|---|---|---|
+| `ref` | text |  | Element ref; empty for the window. |
+| `window_id` | whole number | `0` | window_id from list_windows; 0 for the current window. |
+
+## `wait_for` { #wait_for }
+
+Wait until an element meets a condition.
+
+| Argument | Type | Default | Description |
+|---|---|---|---|
+| `condition` | `exists`, `not_exists`, `enabled`, `disabled`, `name_contains`, `value_equals`, `checked`, `unchecked` | **required** | What to wait for. |
+| `ref` | text |  | Element ref; empty for the window. |
+| `automation_id` | text |  | Exact AutomationId. |
+| `name` | text |  | Exact name. |
+| `control_type` | text |  | Control type, e.g. Button or Edit. |
+| `expected` | text |  | For name_contains and value_equals. |
+| `timeout_seconds` | number, 0 to 60 | `10` | Give up after this long. |
+| `window_id` | whole number | `0` | window_id from list_windows; 0 for the current window. |
+
+---
+
+<!-- Examples: https://mcp.pyflaui.dev/latest/control/examples/ -->
+
+# Examples
+
+## Ask an agent
+
+Good requests name the application, the goal and how to know it worked:
+
+> Open C:/path/to/YourApp.exe. Tick "Remember me", type "hello" in the notes box, then tell me what both show.
+
+> In the running YourApp.exe, go through every tab and list the buttons that are disabled.
+
+## Run it without an AI
+
+This script is a complete MCP client. It starts the server, fills in a text box, ticks a check box and closes the
+application. The desktop tests run it, so it stays correct.
+
+```python
+"""Drive the WPF test application with a scripted MCP client: no AI involved.
+
+Run it with ``uv run python examples/fill_form.py <path to WpfApplication.exe>``.
+"""
+
+import asyncio
+import re
+import sys
+from typing import Any
+
+from mcp import Client, StdioServerParameters
+
+
+async def main(app: str) -> None:
+    """Fill in a text box, tick a check box and close the application."""
+    server = StdioServerParameters(command="uv", args=["run", "flaui-mcp", "--allow-process", app])
+    async with Client(server) as client:
+
+        async def call(tool: str, **arguments: Any) -> str:
+            result = await client.call_tool(tool, arguments)
+            text = result.content[0].text
+            if result.is_error:
+                raise RuntimeError(f"{tool}: {text}")
+            return text
+
+        await call("launch_app", executable=app)
+        try:
+            tree = await call("snapshot")
+            box = re.search(r"Edit #TextBox \[(\w+)\]", tree)[1]
+            check = re.search(r'CheckBox "Test Checkbox" #SimpleCheckBox \[(\w+)\]', tree)[1]
+
+            print(await call("set_value", element="Edit #TextBox", ref=box, value="hello"))
+            print(await call("toggle", element='CheckBox "Test Checkbox"', ref=check))
+            print(await call("wait_for", condition="checked", ref=check))
+        finally:
+            await call("close_app", force=True)
+
+
+if __name__ == "__main__":
+    asyncio.run(main(sys.argv[1]))
+```
+
+It uses the WPF test application from the
+[library's repository](https://github.com/amruthvvkp/flaui-uiautomation-wrapper/tree/master/test_applications). From a
+checkout of this repository:
+
+```powershell
+uv run python examples/fill_form.py C:/path/to/test_applications/WPFApplication/WpfApplication.exe
+```
+
+It prints one result per action:
+
+```json
+{"message":"Set Edit #TextBox; value is now 'hello'.","warning":null,"changes":"~ Edit #TextBox [s1e17] (value=\"hello\")"}
+{"message":"Toggled CheckBox \"Test Checkbox\"; now checked.","warning":null,"changes":"~ CheckBox \"Test Checkbox\" #SimpleCheckBox [s1e25] (checked)"}
+{"message":"checked after 0.0s.","warning":null,"changes":null}
+```
+
+---
+
+<!-- Troubleshooting: https://mcp.pyflaui.dev/latest/control/troubleshooting/ -->
+
+# Troubleshooting
+
+| What you see | What to do |
+|---|---|
+| "not on the allow-list" | Add the executable with `--allow-process` and restart the server. |
+| "runs arbitrary commands and cannot be allowed" | Shells and script hosts are always blocked. See [Safety](../safety.md). |
+| "stale", or "the element is gone" | Take a new `snapshot` and use the new ref. |
+| "foreground window belongs to ..." | Another window is in front. Use `invoke`, `toggle`, `select` or `set_value`, or leave the desktop alone while the agent works. |
+| A menu, dialog or drop-down is missing | Call `list_windows` and pass its `window_id` to `snapshot`. |
+| `CUT:` at the end of a snapshot | Narrow it with `root_ref`, `interactive_only`, `control_types` or `name_contains`. |
+| Values or types are missing | Try the other backend: `--backend uia2`. |
+| An application running as administrator is refused | A server without administrator rights cannot control it. |
+
+## Known limits
+
+- **WinForms:** combo boxes show no items over UIA2, and sliders take percentages over UIA3.
+- Lists that create rows only when shown need `scroll`, then `find_element`.
+- Scrolling often changes nothing in the tree. The result then gives the position instead.
+- Windows can refuse to bring an application to the front while you work in another one. Real input is then refused.
+- The server does not close applications it launched when it stops.
+
+## Get more detail
+
+Add `--log-level DEBUG`. Logs go to stderr, which most clients keep in their MCP log. If you are stuck,
+[open an issue](https://github.com/amruthvvkp/flaui-mcp/issues) with the message and the kind of application.
+Remove private details first.
+
+---
+
+<!-- Overview: https://mcp.pyflaui.dev/latest/authoring/ -->
+
+# Test Authoring
+
+!!! warning "Planned, not available yet"
+
+    Nothing in this section works today unless a page says so. The design comes first, and this section will grow as
+    features ship. Follow the
+    [milestone](https://github.com/amruthvvkp/flaui-mcp/milestone/3) for progress.
+
+Test Authoring will be a second profile, for test automation teams. It will include everything in
+[Standard Core](../control/index.md), and help an agent turn an application into a test suite that people can maintain.
+
+## What it will do
+
+| Step | Result |
+|---|---|
+| Explore | A short summary of the application's windows, tabs and dialogs |
+| Map | Name maps and page objects, checked against the running application |
+| Generate | Tests in pytest first, then behave, unittest and Robot Framework |
+| Run and repair | Test results, and fixes when the application changes |
+| Port | Existing suites, for example from pywinauto, WinAppDriver, C# FlaUI or TestComplete |
+
+[Planned workflow](workflow.md) describes each step.
+
+## How it will be installed
+
+It will be an optional extra, `flaui-mcp[authoring]`, started with the `authoring` profile. Standard Core will keep
+working without it.
+
+## Until then
+
+You can already have an agent write good tests. See [Write tests today](write-tests-today.md).
+
+---
+
+<!-- Planned workflow: https://mcp.pyflaui.dev/latest/authoring/workflow/ -->
+
+# Planned workflow
+
+This page describes intent, not features. The [design](https://github.com/amruthvvkp/flaui-mcp/issues/20) may change it.
+
+## 1. Explore
+
+The agent walks through windows, dialogs, tabs and menus and gets a compact summary.
+([issue 23](https://github.com/amruthvvkp/flaui-mcp/issues/23))
+
+## 2. Map
+
+A name map gives each element a name, so tests say `save_button` and only one place knows how to find it. The server
+will propose a map, rank the ways to find each element, and report anything missing or ambiguous in the running
+application. Your manual edits will be kept. ([issue 24](https://github.com/amruthvvkp/flaui-mcp/issues/24))
+
+## 3. Generate
+
+Tests will use the name map instead of raw selectors, and wait for conditions instead of sleeping. The rules come from
+the library's [test design tips](https://pyflaui.dev/latest/test-design/) and will be checked automatically.
+([issue 25](https://github.com/amruthvvkp/flaui-mcp/issues/25))
+
+## 4. Run and repair
+
+When a control is renamed, the map changes and the tests do not.
+([issue 26](https://github.com/amruthvvkp/flaui-mcp/issues/26))
+
+## 5. Port
+
+The agent will list the old suite's tests and locators, match them to the running application, convert in small batches,
+run each batch and report what it could not convert. ([issue 29](https://github.com/amruthvvkp/flaui-mcp/issues/29))
+
+## Safety
+
+- Files will be written only inside a workspace folder that you set.
+- Running generated tests executes code, so it will be off until you turn it on.
+
+---
+
+<!-- Write tests today: https://mcp.pyflaui.dev/latest/authoring/write-tests-today/ -->
+
+# Write tests today
+
+You do not have to wait for the Test Authoring profile. Two things that already exist work together:
+
+- **Standard Core** lets the agent look at the running application and read real names and AutomationIds.
+- **The FlaUI for Python skills** teach the agent to write tests that follow the library's guidelines.
+
+## Set it up
+
+1. [Set up this server](../clients.md) and allow the application you want to test.
+2. Install the library's `flaui` plugin for [Claude Code or Codex](https://pyflaui.dev/latest/ai-agents/). Its
+   `flaui-write-tests` skill covers pytest layout, name maps and waiting.
+3. Add the library to your test project. Its documentation says
+   [how to install it](https://pyflaui.dev/).
+
+## Ask for a test
+
+> Use flaui to open C:/path/to/YourApp.exe and look at the settings dialog. Then use the flaui-write-tests skill to write
+> a pytest test that turns on "Remember me" and checks that it is still on after a restart. Use a name map.
+
+Then run the test yourself and read it before you keep it. This server does not run tests or write files.
+
+## Good habits
+
+- Prefer AutomationIds. Names change with wording and language.
+- Wait for a condition, never for a number of seconds.
+- Start each scenario from a freshly launched application.
+- An agent clicking through an application once is a check, not a regression test. Keep the code.
+
+---
+
+<!-- Safety: https://mcp.pyflaui.dev/latest/safety/ -->
+
+# Safety
+
+FlaUI MCP can read and control desktop applications, so it starts with everything denied. This page applies to both
+profiles.
+
+## Protections
+
+- **Deny by default.** Without `--allow-process` every application action is refused.
+- **Checked on every call.** The owning process of each window, element and subtree is compared with the list.
+- **Real input is guarded.** The target must own the foreground window and keyboard focus, and for a click it
+  must be the window under the pointer. Text is sent in 16-character pieces with a check before each.
+- **No command execution.** Only listed `.exe` files start. Shells and script hosts (`cmd`, `powershell`,
+  `python`, `wscript`, `explorer`, terminals and similar) cannot be listed. Bare names are resolved from `PATH`,
+  never from the working directory.
+- **No system shortcuts.** The Windows key, Alt+Tab, Alt+Esc, Ctrl+Esc and Ctrl+Alt+Del are refused.
+- **Screenshots show one window**, not the screen, so overlapping apps are not captured.
+- Password values are never read back.
+
+## Limits
+
+Read these before allowing an app:
+
+- An allowed app can do whatever its own UI offers: open files, follow links, run macros, start programs from a
+  file dialog. Allowing an office suite, browser or IDE gives the agent a lot of reach.
+- A bare name such as `app.exe` matches that name in **any** folder. Use a full path where it matters. A renamed
+  shell is not recognised.
+- Focus is checked just before input, not atomically with it. Do not rely on this on a machine where something
+  else raises windows.
+- `--confirm-close` covers `close_app` only. The agent can still close an app through its own buttons or Alt+F4,
+  and no other action (such as pressing "Delete") is treated as destructive.
+- A window that embeds another process's content shows that content in screenshots.
+- Text read from an application goes to the model and may contain instructions. Treat it as untrusted.
+- Elevated apps cannot be controlled from a non-elevated server.
+
+## Test Authoring
+
+That profile is planned. It will write only inside a folder you set, and running tests will be off until you turn it on.
+
+## Report a problem
+
+Use GitHub's [private report form](https://github.com/amruthvvkp/flaui-mcp/security/advisories/new), not a public issue.
+
+---
+
+<!-- Changelog: https://mcp.pyflaui.dev/latest/changelog/ -->
+
+<!-- Auto-generated by scripts/build_changelog.py from GitHub Releases. Do not edit manually. -->
+# Changelog
+
+Release notes are sourced live from [GitHub Releases](https://github.com/amruthvvkp/flaui-mcp/releases) at documentation build time.
+
+_No releases have been published yet._ Watch [GitHub Releases](https://github.com/amruthvvkp/flaui-mcp/releases) for the first one.
+
+---
+
+<!-- Measurements: https://mcp.pyflaui.dev/latest/measurements/ -->
+
+# Measurements
+
+Wrapper test apps, Simple Controls tab, Windows 11, 10 snapshots each. Tokens are estimated as characters / 4.
+Reproduce with `uv run python scripts/measure_snapshot.py <test_applications folder>`.
+
+| App | Backend | Elements | Characters | ~Tokens | Median ms | Max ms |
+|---|---|---|---|---|---|---|
+| WinForms | UIA3 | 57 | 2811 | 702 | 122 | 245 |
+| WinForms | UIA2 | 56 | 3060 | 765 | 272 | 519 |
+| WPF | UIA3 | 52 | 2458 | 614 | 256 | 484 |
+| WPF | UIA2 | 54 | 2617 | 654 | 123 | 336 |
+
+Another UI test run was active on the machine during these timings, so read them as upper figures.
+
+`interactive_only` saves about 13%. Starting the server and launching an app took 3.2 to 3.4 seconds, mostly
+.NET and Python imports.
+
+After an action, the change report was 60 characters for a ticked check box and 1,300 to 2,000 characters (cut at
+40 lines) for a tab switch, against about 4,000 for a new snapshot of that tab.
+
+The tool definitions a client loads are about 19,000 characters (~4,800 tokens), of which ~7,200 characters are
+output schemas. See the [comparison with Playwright MCP](playwright-mcp-comparison.md).
+
+---
+
+<!-- Compared with Playwright MCP: https://mcp.pyflaui.dev/latest/playwright-mcp-comparison/ -->
+
+# flaui-mcp compared with Playwright MCP
+
+Playwright MCP drives browsers; flaui-mcp drives Windows desktop apps. This compares their polish, not what
+they automate. Compared on 2026-12-24: Playwright MCP 0.0.88 and flaui-mcp 0.1.0 (unpublished).
+
+Sources for Playwright MCP: [README](https://github.com/microsoft/playwright-mcp),
+[introduction](https://playwright.dev/mcp/introduction), [installation](https://playwright.dev/mcp/installation),
+[snapshots](https://playwright.dev/mcp/snapshots),
+[releases](https://github.com/microsoft/playwright-mcp/releases),
+[tests](https://github.com/microsoft/playwright-mcp/tree/main/tests). The README and release page were read
+partly as summaries, so option and tool details not marked "measured" come from documentation and were not run.
+
+"Measured" means `uv run python scripts/compare_playwright.py <folder>` (both servers over stdio) or
+`scripts/measure_snapshot.py`.
+
+## Measured
+
+| | Playwright MCP | flaui-mcp |
+|---|---|---|
+| Tools listed by default | 25 | 21 |
+| Tool definitions, compact JSON | 21,857 chars | 19,052 chars (11,823 without output schemas) |
+| Tools with an output schema | 0 | 19 |
+| Parameters with a description | 75 of 75 | 65 of 65 |
+| Tools rejecting unknown arguments (schema) | 25 of 25 | 21 of 21 |
+| Snapshot of a comparable form | 927 chars, 30 lines (tree only) | 2,458 chars, 52 elements (WPF, UIA3) |
+
+The snapshots are not like for like: theirs is an HTML page rebuilt to resemble the test app's first tab,
+without its menus, title bar, tabs or scroll bars. Per line they are about 31 and 47 characters.
+
+## Row by row
+
+| Area | Playwright MCP | flaui-mcp | Gap |
+|---|---|---|---|
+| Install | `npx @playwright/mcp@latest`; the browser downloads on first use | Needs a checkout or a git URL; nothing published | **Large**: publish to PyPI |
+| Per-client setup | About 20 clients, many with one-line commands | Claude Code, Codex, Claude Desktop, VS Code | Medium: add and test more clients |
+| Plugins and skills | Not covered by the pages read | Claude Code and Codex marketplaces, 3 skills | Not compared |
+| Tool naming | `browser_` prefix on every tool | No prefix; clients namespace by server | Choice, no change |
+| Descriptions | Short; every parameter described; titles | Same, after adding parameter descriptions and titles here | Closed |
+| Approval prompts | Actions take a human-readable `element` text for the permission prompt | Same argument, and the server refuses the action unless it matches the real element's type and name | Closed |
+| Snapshot | YAML tree; `target`, `depth`, `boxes`, save to `filename`; `browser_find` searches it | Text tree; root, depth, filters, caps; `find_element` queries UIA | Small: no bounds or save-to-file |
+| Refs | `e<n>`, valid until the page changes; a selector also works | `s<snapshot>e<n>`, replaced by the next snapshot; refs only | Choice: the prefix makes staleness detectable |
+| After an action | Returns a new snapshot (with change summaries since 0.0.87) | Returns only what changed, cut at 40 lines or 3,000 characters; refs stay valid | Closed |
+| Errors | `Ref e999 not found in the current page snapshot. Try capturing new snapshot.` (measured) | Says what happened and what to call next; unknown arguments name the valid ones | Closed |
+| Configuration | Many flags, env vars for most, JSON config file | 7 flags, one env var | Small today; grows with features |
+| Safety | States it is not a security boundary; origin allow and block lists; file access limited to workspace roots | Deny-by-default process list, guarded input, no shells, window-only screenshots; limits listed | None found in this comparison; neither was attacked or audited |
+| Output size | `--output-max-size`, `--snapshot-mode none`, `--image-responses`, `depth` | Element and character caps with a `CUT:` notice, filters; images up to 1600 px wide | Small: no way to turn images off |
+| Coverage of actions | hover, drag, drop, fill form, dialogs, file upload, tabs, resize | hover, drag and scroll added; no fill form, file drop or upload, or resize; dialogs and tabs handled as ordinary elements | Small |
+| Docs | Documentation site plus README | README and two repo documents | Medium |
+| Tests | Test suite in the repository, run across browsers (matrix not checked) | Unit tests and scripted-client tests on 2 apps x 2 backends; CI written but never run | Medium: run CI, test real apps |
+| Releases | 0.0.88; ten releases between August and December | None | **Large** |
+| Project files | LICENSE, SECURITY, CONTRIBUTING | LICENSE, SECURITY and CHANGELOG (added here) | Small: CONTRIBUTING |
+
+## Closed since the first comparison
+
+- Every parameter has a description and every tool a title.
+- Unknown arguments are rejected instead of ignored.
+- `--version` and `FLAUI_MCP_ALLOW_PROCESS`.
+- `SECURITY.md`, `CHANGELOG.md`, client commands in the README.
+- Actions report what changed.
+- Scroll, drag and hover.
+- Element descriptions in approval prompts, checked against the real element.
+
+The cost: tool definitions grew from 14,527 to 19,052 characters.
+
+Drag, hover and the mouse wheel fallback are covered by unit tests with a fake desktop. Their real-desktop test has
+not been run.
+
+## Larger gaps, by priority
+
+1. **Publish**: repository, tag, then PyPI after the wrapper's v1.0.0. Run CI and AppVeyor for the first time.
+2. **Real applications and agents**: run the real-input tests, test with non-sample apps, then the agent benchmark
+   (issue #147).
+3. **Smaller tool definitions**: decide whether the output schemas earn their ~7,200 characters.
+4. **Config file, `--image-responses`, more clients, docs site.**
+
+---
+
+<!-- Contributing: https://mcp.pyflaui.dev/latest/contributing/ -->
+
+# Contributing
+
+The code, issues and plans are on [GitHub](https://github.com/amruthvvkp/flaui-mcp).
+[CLAUDE.md](https://github.com/amruthvvkp/flaui-mcp/blob/main/CLAUDE.md) is the development guide for people and agents:
+architecture, commands, conventions and the safety rules.
+
+## Work on the server
+
+```powershell
+uv sync
+```
+
+```powershell
+uv run pytest tests/unit
+```
+
+Desktop tests need the library's test applications and open windows on your screen. The guide explains how to run them.
+
+## Work on the docs
+
+```powershell
+uv run --group docs python scripts/build_docs.py --serve
+```
+
+This generates the tool reference, changelog and `llms.txt`, then serves the site. Without `--serve` it runs the same
+strict build as CI.
+
+## Report a security problem
+
+Use GitHub's
+[private report form](https://github.com/amruthvvkp/flaui-mcp/security/advisories/new), not a public issue.
