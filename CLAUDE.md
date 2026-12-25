@@ -46,14 +46,14 @@ Never weaken any of these without the maintainer's approval:
 - `authoring` writes only inside a workspace folder the user has set. Running generated tests executes code, so it is
   off by default and turned on explicitly.
 
-The limits of these protections are listed in `README.md`. Keep that list honest.
+The limits of these protections are listed in `docs/safety.md`. Keep that list honest.
 
 ## Commands
 
 ```powershell
 uv sync --locked
 uv run ruff check .
-uv run ruff format --check src tests scripts
+uv run ruff format --check src tests scripts examples
 uv run ty check
 uv run pytest tests/unit
 ./scripts/smoke_install.ps1
@@ -86,11 +86,31 @@ uv run pytest tests/integration
 - Write docs in plain language. Say what was tested and what was not; never call something working when it was only
   tested with fakes.
 
+## Documentation
+
+The site is built with Zensical from `docs/` and `zensical.toml`, and looks like <https://pyflaui.dev/>.
+
+```powershell
+uv run --group docs python scripts/build_docs.py          # the strict build CI runs
+uv run --group docs python scripts/build_docs.py --serve  # preview locally
+```
+
+- **Each profile has its own section:** `docs/control/` for Standard Core and `docs/authoring/` for Test Authoring. Pages
+  that apply to both, such as install, options and safety, sit outside them.
+- Mark planned features as planned. Move a page from "planned" to "works" in the pull request that ships the feature.
+- Update the docs in the same pull request as the change they describe. A new option goes in `docs/options.md`.
+- Never edit generated files: `docs/control/tools.md` (from the tool definitions), `docs/changelog.md` (from GitHub
+  releases), `docs/llms.txt` and `docs/llms-full.txt`. They are not in Git.
+- Python shown in the docs lives in `examples/` and is included with a snippet, so the tests run it.
+- `README.md` is the landing page on GitHub and PyPI. Keep it short, link to the site for detail, and use absolute links.
+- `.github/workflows/docs.yml` publishes `latest` on every merge to `main` and `stable` on every stable release.
+- Page widths, colours and fonts follow the library's site. Change them there first.
+
 ## Two repositories
 
 | This repository | Library repository |
 |---|---|
-| Server, tests, CI, PyPI package, full docs (planned: mcp.pyflaui.dev) | The only marketplaces, the plugin files and skills, a "Plugins" docs page |
+| Server, tests, CI, PyPI package, full docs (<https://mcp.pyflaui.dev/>) | The only marketplaces, the plugin files and skills, a "Plugins" docs page |
 
 The plugin files here (`.claude-plugin/`, `.agents/plugins/`, `plugins/flaui-mcp/`) are unpublished and will move
 there. Keep them, and `tests/unit/test_plugin.py`, until that move is merged.
