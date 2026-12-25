@@ -10,7 +10,8 @@ template: |
   ---
 
   - 📦 **PyPI:** https://pypi.org/project/flaui-mcp/$RESOLVED_VERSION/
-  - 🧪 Pre-releases are opt-in: `uvx flaui-mcp==$RESOLVED_VERSION`
+  - 📚 **Docs:** https://mcp.pyflaui.dev/
+  - ⬇️ **Run:** `uvx flaui-mcp@$RESOLVED_VERSION`
 
 categories:
   - title: Exciting New Features 🎉

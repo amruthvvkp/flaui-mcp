@@ -1,6 +1,6 @@
 name: Cut beta pre-release
 
-# On merge to main, publishes a GitHub pre-release tagged v<version>bN (version from pyproject.toml),
+# On merge to main, publishes a GitHub pre-release tagged v<version>bN (version from scripts/next_beta.py),
 # then starts publish-pypi.yml as its own run: releases made with GITHUB_TOKEN do not trigger workflows,
 # and a reusable-workflow call would break the attestations.
 # Off unless the repository variables ENABLE_PUBLISHING and ENABLE_BETA_RELEASES are both 'true'.
@@ -26,19 +26,13 @@ jobs:
       tag: ${{ steps.ver.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
       - name: Compute the next beta version
         id: ver
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          BASE=$(uv version --frozen --short)
-          LAST=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/git/matching-refs/tags/v${BASE}b" --jq '.[].ref' \
-            | sed -n 's/.*b\([0-9][0-9]*\)$/\1/p' | sort -n | tail -1)
-          NEXT=$(( ${LAST:-0} + 1 ))
-          echo "beta=${BASE}b${NEXT}" >> "$GITHUB_OUTPUT"
-          echo "tag=v${BASE}b${NEXT}" >> "$GITHUB_OUTPUT"
+          BETA=$(python3 scripts/next_beta.py)
+          echo "beta=${BETA}" >> "$GITHUB_OUTPUT"
+          echo "tag=v${BETA}" >> "$GITHUB_OUTPUT"
       - uses: release-drafter/release-drafter@v6
         with:
           config-name: release-drafter.yml
@@ -49,6 +43,20 @@ jobs:
           publish: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # release-drafter drops the bN suffix from its links, so they point at the stable version.
+      - name: Link the notes to this beta
+        continue-on-error: true # cosmetic: never block the upload
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BETA: ${{ steps.ver.outputs.beta }}
+        run: |
+          set -euo pipefail
+          SERIES="${BETA%b*}"
+          gh release view "v${BETA}" --repo "$GITHUB_REPOSITORY" --json body --jq .body > notes.md
+          sed -i -e "s|\.\.\.v${SERIES})|...v${BETA})|" \
+            -e "s|/flaui-mcp/${SERIES}/|/flaui-mcp/${BETA}/|" \
+            -e "s|@${SERIES}\`|@${BETA}\`|" notes.md
+          gh release edit "v${BETA}" --repo "$GITHUB_REPOSITORY" --notes-file notes.md
 
   publish-pypi:
     needs: cut-beta

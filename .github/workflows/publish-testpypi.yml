@@ -1,6 +1,6 @@
 name: Publish dev build to TestPyPI
 
-# On pull requests, uploads <version>.dev<run_id> to TestPyPI with Trusted Publishing.
+# On pull requests, uploads <next version>.dev<run_id> to TestPyPI with Trusted Publishing.
 # TestPyPI must list this repository's `publish-testpypi.yml`, environment `testpypi`.
 # Off until the repository variable ENABLE_PUBLISHING is 'true'. Fork pull requests are skipped.
 
@@ -28,7 +28,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          uv version --frozen "$(uv version --frozen --short).dev${{ github.run_id }}"
+          SERIES=$(uv run --no-project --python 3.12 scripts/next_beta.py --series)
+          uv version --frozen "${SERIES}.dev${GITHUB_RUN_ID}"
           uv build
       - uses: actions/upload-artifact@v4
         with:
