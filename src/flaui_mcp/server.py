@@ -117,9 +117,11 @@ class Worker:
 def create_session(backend: str, allow: AllowList, report_changes: bool = True) -> Session:
     """Build the real session. Call on the UI thread."""
     from flaui_mcp import win32
+
+    # Before the adapter: loading the library makes the process only system DPI aware, and the first call wins.
+    win32.set_dpi_aware()
     from flaui_mcp.adapter import Backend
 
-    win32.set_dpi_aware()
     return Session(Backend(backend), allow, win32, report_changes)
 
 

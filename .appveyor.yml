@@ -24,12 +24,15 @@ install:
       uv sync --locked
       if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      # The test applications live in the wrapper repository; take them from the pinned commit.
+      # The test applications live in the wrapper repository; take them from the pinned commit,
+      # or from the tag of the locked release once there is no pin.
       $pin = Select-String -Path pyproject.toml -Pattern 'git = "([^"]+)", rev = "([^"]+)"'
       if ($pin) {
         $url, $rev = $pin.Matches[0].Groups[1].Value, $pin.Matches[0].Groups[2].Value
       } else {
-        $url, $rev = "https://github.com/amruthvvkp/flaui-uiautomation-wrapper", "master"
+        $lock = (Get-Content uv.lock -Raw) -match 'name = "flaui-uiautomation-wrapper"\r?\nversion = "([^"]+)"'
+        if (-not $lock) { throw "The wrapper version is not in uv.lock" }
+        $url, $rev = "https://github.com/amruthvvkp/flaui-uiautomation-wrapper", "v$($Matches[1])"
       }
       git clone --quiet --no-checkout $url "$env:TEMP\wrapper" 2>&1 | Out-Host
       git -C "$env:TEMP\wrapper" checkout --quiet $rev -- test_applications 2>&1 | Out-Host

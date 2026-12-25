@@ -10,6 +10,9 @@ This is version 0.1.0 with one profile, `control`. It is not published yet: the 
 
 ## Plugins: server plus agent skills
 
+The plugins are not published. They will move to the wrapper's marketplace
+(`amruthvvkp/flaui-uiautomation-wrapper`), so the commands below will change.
+
 Three skills (`flaui-mcp-setup`, `flaui-mcp-drive`, `flaui-mcp-test`) come with the server registration.
 
 Claude Code:
@@ -62,8 +65,8 @@ uv sync
 uv run flaui-mcp --allow-process notepad.exe
 ```
 
-The wrapper dependency is pinned to commit `d1820ba` (the branch of wrapper PR #188, which has the final
-snake_case names). It moves to the PyPI release `flaui-uiautomation-wrapper` at v1.0.0. All wrapper calls are in
+The wrapper dependency is pinned to a commit on its `master` branch (see `pyproject.toml`). It moves to the PyPI
+release `flaui-uiautomation-wrapper` at v1.0.0. All wrapper calls are in
 `src/flaui_mcp/adapter.py`.
 
 ## Client setup
@@ -261,4 +264,4 @@ See [RELEASING.md](RELEASING.md). Publishing is off until the wrapper's v1.0.0 i
 
 ## License
 
-MIT. The wrapper it depends on is LGPL-3.0-or-later.
+MIT, like the wrapper it depends on.

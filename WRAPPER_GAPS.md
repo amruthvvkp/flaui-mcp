@@ -1,71 +1,52 @@
-# Wrapper gaps found while building flaui-mcp
+# Library gaps found while building flaui-mcp
 
-Checked against `flaui-uiautomation-wrapper` commit `d1820ba` (PR #188) with the wrapper's test apps.
-The wrapper was not changed. Snippets assume an `automation` and the main `window` of a test app.
+Retested on 2026-12-25 against `flaui-uiautomation-wrapper` commit `c899afa` with its WinForms and WPF test apps,
+over UIA2 and UIA3. The library was not changed. "Workaround" is what this server does today.
 
-## Matters for v1.0.0
+## Open
 
-### 1. `Point(x=..., y=...)` raises
-
-```python
-from flaui.lib.system.drawing import Point
-Point(x=1, y=2)  # pydantic ValidationError: raw_value is required
-```
-
-The wrapper's `CLAUDE.md` describes `Point` as accepting `x`/`y`, and `x`/`y` are the obvious way to build one
-for `Mouse.left_click`. Workaround here: `Point(raw_value=(x, y))`.
-**Suggestion: fix in v1** (accept `x`/`y`), since changing the constructor later is an API change.
-
-### 2. A default `CacheRequest` returns elements that cannot be used
-
-`CacheRequest().automation_element_mode` is `None`, so elements from a cached search have no live reference.
+### 1. WinForms combo boxes cannot be selected through `ComboBox`
 
 ```python
-from FlaUI.Core.Conditions import TrueCondition
-request = CacheRequest()
-request.tree_scope = TreeScope.Subtree
-request.add_property(automation.cs_automation.PropertyLibrary.Element.Name)
-with request.activate():
-    child = window.raw_element.FindFirst(TreeScope.Element.value, TrueCondition.Default).CachedChildren[0]
-child.Properties.ClassName.Value
-# UIA3: System.Runtime.InteropServices.COMException E_FAIL
-# UIA2: InvalidOperationException ... "contains only cached data"
+combo = window.find_first_descendant(cf.by_automation_id("NonEditableCombo")).as_combo_box()
+combo.select("Item 2")  # WinForms, UIA2 and UIA3: ElementNotFound
 ```
 
-The UIA3 error does not hint at the cause. Workaround: set `automation_element_mode = AutomationElementMode.Full`.
-**Suggestion: v1**, at least a note next to the caching docs and the cached-subtree advice in `performance.md`;
-consider defaulting to `Full` in the Python class if differing from C# is acceptable.
+The library documents this as a Windows limitation (library issue #75), and the error is now clear. Over **UIA3**,
+however, this server does select the item: it expands the combo box, searches its descendants by name and uses the
+`SelectionItem` pattern (`Backend.select` in `adapter.py`, covered by `test_select_combo_item`). Over UIA2 no items
+appear either way. **Workaround kept.** The library could use the same approach for UIA3.
 
-### 3. WinForms `ComboBox` and UIA3 `Slider`
+### 2. No helper for a cached subtree
 
-```python
-window.find_first_descendant(cf.by_automation_id("NonEditableCombo")).as_combo_box().select(1)
-# WinForms, UIA2 and UIA3: SystemException "... Index was outside the bounds of the array"
+`cached_children` now returns wrapped elements, but callers still build the request and walk the tree themselves
+(`Backend.tree`). The library's `docs/performance.md` lists such a helper as an idea. **Workaround kept.**
 
-slider = window.find_first_descendant(cf.by_automation_id("Slider")).as_slider()
-slider.value = 7
-# WinForms UIA3: slider.value was 50.0 before and reads 0.0 after. WinForms UIA2: reads 7.0.
-```
+### 3. No image bytes, and capture reads the screen
 
-The combo box problem is already known. The slider has no `RangeValue` pattern over UIA3 WinForms, only an
-MSAA `Value` in percent. Both may be C# FlaUI behaviour.
-**Suggestion: v1 documentation** (troubleshooting page); a fix can come later. A `select` that raises a clear
-`ElementNotFound`-style error instead of an index error would help.
+`CaptureImage` has `to_file`, `bitmap` and `bitmap_image`, but no PNG bytes, and `Capture.element` includes whatever
+overlaps the window. Library issue #179 proposes another capture backend. **Workaround kept:** `win32.capture_window`
+uses `PrintWindow`, which also keeps other applications out of screenshots.
 
-## Can wait until after v1.0.0
+### 4. DPI awareness is per system, not per monitor
 
-### 4. No helper for a cached subtree
+Loading the library calls `SetProcessDPIAware()`. The first call in a process wins, so on monitors with different
+scaling, coordinates can be wrong on all but the main one. **Workaround:** `create_session` asks for per-monitor
+awareness before it imports the adapter (`tests/unit/test_dpi.py`).
 
-`cached_children` returns raw C# objects, so callers wrap each one and manage the request themselves
-(see `Backend.tree` in `adapter.py`). A method returning wrapped elements or plain data would help any tree dump.
+### 5. Cold start
 
-### 5. No image bytes, and capture is screen-based
-
-`CaptureImage` offers `to_file`, `bitmap` and `bitmap_image`, but no PNG `bytes`. `Capture.element` copies the
-screen, so overlapping windows of other apps end up in the picture. This server uses `PrintWindow` instead.
-An additive `to_png_bytes()` would be enough for most users.
-
-### 6. Cold start
-
-About 2 seconds of imports before the first find (already in `docs/performance.md`). It matters little for a
+About 2 seconds of imports before the first find (see the library's `docs/performance.md`). It matters little for a
 long-running server.
+
+## Documented behaviour we allow for
+
+- **`CacheRequest` defaults to cached data only**, as in C#. Set `automation_element_mode` to `Full` to keep the
+  elements usable. The library now documents this.
+- **WinForms sliders over UIA3 take percentages.** Setting 7 on a 0-10 slider reads back 0. The library's
+  troubleshooting page says to check `is_only_value`.
+
+## Fixed in the library
+
+- `Point(x=1, y=2)` and `Point(1, 2)` work; the `raw_value` workaround is removed.
+- `ComboBox.select` raises `ElementNotFound` with an explanation instead of an index error.

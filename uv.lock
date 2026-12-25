@@ -264,6 +264,7 @@ source = { editable = "." }
 dependencies = [
     { name = "flaui-uiautomation-wrapper" },
     { name = "mcp" },
+    { name = "pillow" },
     { name = "pydantic" },
 ]
 
@@ -278,8 +279,9 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "flaui-uiautomation-wrapper", git = "https://github.com/amruthvvkp/flaui-uiautomation-wrapper?rev=d1820ba83c8d5a84f2b92c4d931c7e65d699c7cb" },
+    { name = "flaui-uiautomation-wrapper", git = "https://github.com/amruthvvkp/flaui-uiautomation-wrapper?rev=c899afa0d61091e70ee047a01617b2b8b1b9cee4" },
     { name = "mcp", specifier = ">=2.4,<3" },
+    { name = "pillow", specifier = ">=11.3" },
     { name = "pydantic", specifier = ">=2.10.6" },
 ]
 
@@ -295,10 +297,9 @@ dev = [
 [[package]]
 name = "flaui-uiautomation-wrapper"
 version = "1.0.0"
-source = { git = "https://github.com/amruthvvkp/flaui-uiautomation-wrapper?rev=d1820ba83c8d5a84f2b92c4d931c7e65d699c7cb#d1820ba83c8d5a84f2b92c4d931c7e65d699c7cb" }
+source = { git = "https://github.com/amruthvvkp/flaui-uiautomation-wrapper?rev=c899afa0d61091e70ee047a01617b2b8b1b9cee4#c899afa0d61091e70ee047a01617b2b8b1b9cee4" }
 dependencies = [
     { name = "arrow" },
-    { name = "pillow" },
     { name = "psutil" },
     { name = "pydantic" },
     { name = "pydantic-settings" },
@@ -1143,8 +1144,8 @@ name = "uvicorn"
 version = "0.58.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "click" },
-    { name = "h11" },
+    { name = "click", marker = "python_full_version < '3.12' or python_full_version >= '3.14' or sys_platform != 'emscripten'" },
+    { name = "h11", marker = "python_full_version < '3.12' or python_full_version >= '3.14' or sys_platform != 'emscripten'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/2c/8f/89bff6f7703a2663a234374ee3ae9ec6b99815cb4cfbec2b9f78f781b749/uvicorn-0.58.0.tar.gz", hash = "sha256:fa388b2da85283ab6fe2d656cff2c5e067c510b10db907ef71b5903deca4c62f", size = 119380, upload-time = "2026-12-16T10:15:27.532Z" }
 wheels = [
