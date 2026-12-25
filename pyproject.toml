@@ -10,6 +10,7 @@ authors = [{ name = "Amruth VVKP", email = "amruthvvkp@gmail.com" }]
 dependencies = [
   "flaui-uiautomation-wrapper",
   "mcp>=2.4,<3",
+  "pillow>=11.3",
   "pydantic>=2.10.6",
 ]
 
@@ -24,8 +25,8 @@ requires = ["uv_build>=0.8.3,<0.14"]
 build-backend = "uv_build"
 
 [tool.uv.sources]
-# Commit of wrapper PR #188 (final snake_case names). Move to the PyPI release at v1.0.0.
-flaui-uiautomation-wrapper = { git = "https://github.com/amruthvvkp/flaui-uiautomation-wrapper", rev = "d1820ba83c8d5a84f2b92c4d931c7e65d699c7cb" }
+# A commit on the library's master branch. Move to the PyPI release at 1.0.0 (see RELEASING.md).
+flaui-uiautomation-wrapper = { git = "https://github.com/amruthvvkp/flaui-uiautomation-wrapper", rev = "c899afa0d61091e70ee047a01617b2b8b1b9cee4" }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

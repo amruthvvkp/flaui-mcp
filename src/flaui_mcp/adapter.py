@@ -380,28 +380,28 @@ class Backend:
 
     def click(self, point: tuple[int, int], button: str) -> None:
         """Click a screen point with the real mouse."""
-        target = Point(raw_value=point)
+        target = Point(*point)
         action = {"left": Mouse.left_click, "double": Mouse.left_double_click, "right": Mouse.right_click}[button]
         action(target, post_wait=True)
 
     def wheel(self, point: tuple[int, int], direction: str, amount: int) -> None:
         """Turn the mouse wheel over a point."""
-        Mouse.move_to(new_position=Point(raw_value=point))
+        Mouse.move_to(new_position=Point(*point))
         lines = 3 * amount * (1 if direction in ("up", "left") else -1)
         (Mouse.scroll if direction in ("up", "down") else Mouse.horizontal_scroll)(lines, post_wait=True)
 
     def hover(self, point: tuple[int, int]) -> None:
         """Move the pointer to a point."""
-        Mouse.move_to(new_position=Point(raw_value=point), post_wait=True)
+        Mouse.move_to(new_position=Point(*point), post_wait=True)
 
     def drag(self, start: tuple[int, int], end: tuple[int, int], still_safe: Callable[[], bool]) -> bool:
         """Drag from one point to another; cancel with Escape if ``still_safe`` fails before release."""
-        Mouse.move_to(new_position=Point(raw_value=start), post_wait=True)
+        Mouse.move_to(new_position=Point(*start), post_wait=True)
         Mouse.down()
         released = False
         try:
             Wait.until_input_is_processed()
-            Mouse.move_to(new_position=Point(raw_value=end), post_wait=True)
+            Mouse.move_to(new_position=Point(*end), post_wait=True)
             if not still_safe():
                 self.press(["ESCAPE"])
                 return False
