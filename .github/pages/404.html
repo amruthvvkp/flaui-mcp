@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<!--
+  Root 404 page of the docs site. docs.yml copies it to the root of `gh-pages` on every push to main.
+  A link without a version (`/safety/`) has no page of its own. This sends such
+  links to the same page in the default version (`/latest/safety/`, or `/stable/...` once it exists).
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Page not found - FlaUI MCP</title>
+  <style>
+    :root { color-scheme: light dark; }
+    body { font: 1rem/1.6 system-ui, sans-serif; max-width: 36rem; margin: 20vh auto 0; padding: 0 1.5rem; }
+  </style>
+</head>
+<body>
+  <main id="message" hidden>
+    <h1>Page not found</h1>
+    <p>This page does not exist, or it moved. Try the <a href="/">documentation home page</a>.</p>
+  </main>
+  <noscript>
+    <h1>Page not found</h1>
+    <p>Try the <a href="/">documentation home page</a>.</p>
+  </noscript>
+  <script>
+    (async function () {
+      const base = "/";
+      const page = location.pathname.slice(base.length);
+      try {
+        const versions = await (await fetch(base + "versions.json")).json();
+        const names = versions.flatMap((v) => [v.version, ...v.aliases]);
+        // A link that already names a version is a real 404, so never redirect it.
+        if (page && !names.includes(page.split("/")[0])) {
+          const target = base + (names.includes("stable") ? "stable/" : "latest/") + page;
+          if ((await fetch(target, { method: "HEAD" })).ok) {
+            location.replace(target + location.search + location.hash);
+            return;
+          }
+        }
+      } catch (error) {
+        console.error(error);
+      }
+      document.getElementById("message").hidden = false;
+    })();
+  </script>
+</body>
+</html>

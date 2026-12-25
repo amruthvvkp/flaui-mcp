@@ -2,5 +2,13 @@ __pycache__/
 .venv/
 dist/
 *.png
+!docs/logo.png
 .pytest_cache/
 .ruff_cache/
+# Generated when the docs are built
+/site/
+/.cache/
+docs/control/tools.md
+docs/changelog.md
+docs/llms.txt
+docs/llms-full.txt

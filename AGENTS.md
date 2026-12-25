@@ -8,4 +8,6 @@ The rules most often missed:
 - Ask before running real mouse or keyboard tests, and run only one desktop test run at a time.
 - Ask before pushing, publishing, or creating anything on GitHub or PyPI.
 - Do not add AI co-author lines or "Generated with" footers.
+- Update the docs in the same pull request. Never edit generated pages such as `docs/control/tools.md`.
+- Keep Standard Core and Test Authoring docs in their own sections, and mark planned features as planned.
 - Only `src/flaui_mcp/adapter.py` may import the library.

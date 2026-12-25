@@ -1,0 +1,159 @@
+# Zensical configuration for https://mcp.pyflaui.dev/. The look follows https://pyflaui.dev/.
+
+[project]
+site_name = "FlaUI MCP"
+site_description = "MCP server that lets AI agents drive Windows desktop applications"
+# mike publishes each version in its own folder: /latest/, /stable/, /0.1/.
+site_url = "https://mcp.pyflaui.dev/"
+repo_url = "https://github.com/amruthvvkp/flaui-mcp"
+repo_name = "amruthvvkp/flaui-mcp"
+edit_uri = "edit/main/docs/"
+copyright = 'Copyright &copy; 2026 Amruth VVKP &amp; contributors &middot; Built on <a href="https://pyflaui.dev/">FlaUI for Python</a>'
+
+extra_css = ["stylesheets/extra.css"]
+
+nav = [
+  { "Home" = "index.md" },
+  { "Get started" = [
+    { "Install" = "install.md" },
+    { "Set up your client" = "clients.md" },
+    { "Options" = "options.md" },
+  ] },
+  { "Standard Core" = [
+    { "Overview" = "control/index.md" },
+    { "How it works" = "control/how-it-works.md" },
+    { "Tools" = "control/tools.md" },
+    { "Examples" = "control/examples.md" },
+    { "Troubleshooting" = "control/troubleshooting.md" },
+  ] },
+  { "Test Authoring" = [
+    { "Overview" = "authoring/index.md" },
+    { "Planned workflow" = "authoring/workflow.md" },
+    { "Write tests today" = "authoring/write-tests-today.md" },
+  ] },
+  { "Safety" = "safety.md" },
+  { "Project" = [
+    { "Changelog" = "changelog.md" },
+    { "Measurements" = "measurements.md" },
+    { "Compared with Playwright MCP" = "playwright-mcp-comparison.md" },
+    { "Contributing" = "contributing.md" },
+  ] },
+]
+
+# ----------------------------------------------------------------------------
+# Theme
+# ----------------------------------------------------------------------------
+[project.theme]
+language = "en"
+logo = "logo.png"
+favicon = "logo.png"
+features = [
+  "header.autohide",
+  "navigation.instant",
+  "navigation.instant.prefetch",
+  "navigation.instant.progress",
+  "navigation.tracking",
+  "navigation.indexes",
+  "navigation.tabs",
+  "navigation.tabs.sticky",
+  "navigation.top",
+  "content.action.copy",
+  "content.action.edit",
+  "content.action.view",
+  "content.code.copy",
+  "content.code.annotate",
+  "content.tabs.link",
+  "content.tooltips",
+  "search.highlight",
+  "search.suggest",
+  "toc.follow",
+  "toc.integrate",
+  "navigation.footer",
+]
+
+[[project.theme.palette]]
+scheme = "default"
+primary = "white"
+accent = "teal"
+toggle.icon = "lucide/sun"
+toggle.name = "Switch to dark mode"
+
+[[project.theme.palette]]
+scheme = "slate"
+primary = "black"
+accent = "teal"
+toggle.icon = "lucide/moon"
+toggle.name = "Switch to light mode"
+
+# ----------------------------------------------------------------------------
+# Footer and versions
+# ----------------------------------------------------------------------------
+[project.extra]
+generator = false
+
+[[project.extra.social]]
+icon = "fontawesome/brands/github"
+link = "https://github.com/amruthvvkp/flaui-mcp"
+name = "FlaUI MCP on GitHub"
+
+[[project.extra.social]]
+icon = "lucide/book-open"
+link = "https://pyflaui.dev/"
+name = "FlaUI for Python documentation"
+
+# latest: built from `main`. stable: the newest release, and the landing version once there is one.
+[project.extra.version]
+provider = "mike"
+alias = true
+
+# ----------------------------------------------------------------------------
+# Plugins
+# ----------------------------------------------------------------------------
+[project.plugins.search]
+
+[project.plugins.minify]
+minify_html = true
+
+[project.plugins.social]
+
+[project.plugins.meta-descriptions]
+trim = true
+
+# Needs the full Git history, so CI checks out with depth 0.
+[project.plugins.git-revision-date-localized]
+exclude = ["changelog.md", "control/tools.md"] # generated at build time, not in Git
+
+# Serve fonts from this site instead of Google.
+[project.plugins.privacy]
+assets_include = ["fonts.googleapis.com/*", "fonts.gstatic.com/*"]
+
+# A Markdown copy of every page. The curated llms.txt comes from scripts/build_llms_txt.py.
+[project.plugins.llmstxt.sections]
+Documentation = ["*.md", "**/*.md"]
+
+# ----------------------------------------------------------------------------
+# Markdown extensions
+# ----------------------------------------------------------------------------
+[project.markdown_extensions.admonition]
+
+[project.markdown_extensions.attr_list]
+
+[project.markdown_extensions.md_in_html]
+
+[project.markdown_extensions.toc]
+permalink = false
+
+[project.markdown_extensions.pymdownx.tabbed]
+alternate_style = true
+
+[project.markdown_extensions.pymdownx.superfences]
+
+[project.markdown_extensions.pymdownx.snippets]
+base_path = ["."]
+# Fail the build when an included example is missing, so the docs cannot drift from runnable code.
+check_paths = true
+
+[project.markdown_extensions.pymdownx.highlight]
+anchor_linenums = true
+
+[project.markdown_extensions.pymdownx.inlinehilite]
