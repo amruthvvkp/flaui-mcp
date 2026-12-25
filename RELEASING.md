@@ -25,6 +25,9 @@ There is no Azure pipeline: GitHub Actions covers lint, tests and packaging, and
 
 ## Publish the plugins and marketplaces (no PyPI needed)
 
+> **On hold.** The plugin files will move to the wrapper repository, which will hold the only marketplaces. Do not
+> publish them from here; this section and the files go once that move is merged.
+
 The repository itself is both marketplaces (`.claude-plugin/marketplace.json`, `.agents/plugins/marketplace.json`).
 The plugins start the server from the tag `v0.1.0`, so after step 1:
 
@@ -42,8 +45,8 @@ Publishing is blocked until this is done. `[tool.uv.sources]` is not written int
 `scripts/check_publishable.py` fails the publish workflows until it is fixed.
 
 5. In `pyproject.toml`, delete `[tool.uv.sources]` and change the dependency to
-   `"flaui-uiautomation-wrapper>=1.0.0"`. Run `uv lock`, then the tests. In `.appveyor.yml`, replace the
-   `"master"` fallback with the release tag (`v1.0.0`) so the test apps match the released wrapper.
+   `"flaui-uiautomation-wrapper>=1.0.0"`. Run `uv lock`, then the tests. `.appveyor.yml` then takes the
+   test apps from the tag of the wrapper version in `uv.lock`.
 6. **PyPI publisher** (pypi.org > Account > Publishing > Add a pending publisher):
    project `flaui-mcp`, owner `amruthvvkp`, repository `flaui-mcp`, workflow `publish-pypi.yml`,
    environment `pypi`.
