@@ -105,5 +105,16 @@ When a tool is renamed or removed, or its arguments change, prepare the matching
 - Ask the maintainer before: pushing or creating anything on GitHub or PyPI, releases, DNS, accounts and repository
   settings, any change to the library's repository (including its issues), and real-input tests.
 
-Releases are described in `RELEASING.md`. Nothing may be published while `pyproject.toml` takes the library from git;
-`scripts/check_publishable.py` enforces this.
+## Releases
+
+`RELEASING.md` has the steps. In short:
+
+- Pull requests upload a dev build to TestPyPI, merges to `main` publish a beta to PyPI, and stable releases go out when
+  the maintainer publishes a drafted release. All uploads use Trusted Publishing; never add an API token.
+- Uploads are off until the repository variable `ENABLE_PUBLISHING` is `true`; betas also need `ENABLE_BETA_RELEASES`.
+  Only the maintainer turns them on.
+- Once betas are on, **every merge publishes one**, so merge only what is ready for users.
+- The version comes from the git tag. Do not hard-code it: `__version__` reads the installed package.
+- Nothing may be published while `pyproject.toml` takes the library from git. `scripts/check_publishable.py` enforces
+  this; do not work around it.
+- Never call `publish-pypi.yml` with `uses:`. PyPI would reject the attestations.
